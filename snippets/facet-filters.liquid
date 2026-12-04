@@ -64,13 +64,40 @@ Code that create the faceted search for the collection and search pages. It curr
         </div>
       {%- endif -%}
 
+      {%- comment -%}
+        Target Hospitality customers on a collection page see the Department filter first
+        (above Price). Pass 1 renders only Department; pass 2 renders everything else.
+        For everyone else, pass 1 renders nothing and pass 2 keeps the original order.
+      {%- endcomment -%}
+      {%- assign th_department_first = false -%}
+      {%- if request.page_type == 'collection' and customer -%}
+        {%- for tag in customer.tags -%}
+          {%- assign _ff_tag = tag | downcase | strip -%}
+          {%- if _ff_tag == 'target hospitality' -%}
+            {%- assign th_department_first = true -%}
+            {%- break -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {%- assign is_first_rendered_filter = true -%}
+
       <div class="product-facet__filter-list">
+        {%- for filter_pass in (1..2) -%}
         {%- for filter in filters -%}
+          {%- assign _ff_label = filter.label | downcase | strip -%}
+          {%- assign is_department_filter = false -%}
+          {%- if th_department_first and _ff_label contains 'department' -%}
+            {%- assign is_department_filter = true -%}
+          {%- endif -%}
+          {%- if filter_pass == 1 and is_department_filter == false -%}{%- continue -%}{%- endif -%}
+          {%- if filter_pass == 2 and is_department_filter -%}{%- continue -%}{%- endif -%}
+
           {%- assign is_filter_group_open = false -%}
 
-          {%- if filter.active_values.size > 0 or filter.max_value.value != blank or filter.min_value.value != blank or forloop.first and section.settings.open_first_filter_group -%}
+          {%- if filter.active_values.size > 0 or filter.max_value.value != blank or filter.min_value.value != blank or is_first_rendered_filter and section.settings.open_first_filter_group -%}
             {%- assign is_filter_group_open = true -%}
           {%- endif -%}
+          {%- assign is_first_rendered_filter = false -%}
 
           {%- capture filter_content -%}
             {%- if filter.type == 'list' or filter.type == 'price_range' -%}
@@ -210,6 +237,7 @@ Code that create the faceted search for the collection and search pages. It curr
               {{- filter_content -}}
             </div>
           {%- endif -%}
+        {%- endfor -%}
         {%- endfor -%}
       </div>
 
