@@ -567,6 +567,30 @@
                   >{{ cart.note }}</textarea>
                 </div>
 
+                {%- comment -%}
+                  Request Date: optional date the customer would like the order by. Native date
+                  picker (same as the theme's gift card "Send on" field). The earliest allowed date
+                  is 3 business days out (weekends skipped); JS sets min, rejects earlier dates and
+                  weekends, and saves it to the "Request Date" cart attribute (YYYY-MM-DD). It rides
+                  along on Pay Now checkouts as a cart attribute and on Pay Later draft orders.
+                {%- endcomment -%}
+                <div class="cart-attributes__field cart-attributes__field--request-date">
+                  <label class="cart-attributes__label" for="cart-request-date">
+                    Request Date <span class="cart-attributes__readonly-badge">(optional)</span>
+                  </label>
+                  <input
+                    type="date"
+                    id="cart-request-date"
+                    name="attributes[Request Date]"
+                    class="cart-attributes__input"
+                    value="{{ cart.attributes['Request Date'] | escape }}"
+                    pattern="\d{4}-\d{2}-\d{2}"
+                    aria-describedby="cart-request-date-hint cart-request-date-error"
+                  >
+                  <span id="cart-request-date-hint" class="cart-attributes__hint">Earliest available: <span id="cart-request-date-earliest">3 business days from today</span>.</span>
+                  <span id="cart-request-date-error" class="cart-attributes__error" role="alert" hidden></span>
+                </div>
+
                 {%- comment -%}Target Hospitality shoppers (managers included) type their own PO here; it is required.{%- endcomment -%}
                 {%- assign po_readonly = false -%}
                 {%- if is_limited_customer and has_target_tag == false -%}
@@ -2321,9 +2345,122 @@ document.addEventListener('DOMContentLoaded', function() {
     }
   })();
 
+  // ===== Request Date (all customers, optional) =====
+  // Earliest allowed date is 3 business days after today (Sat/Sun skipped, today not
+  // counted): Mon -> Thu, Wed -> Mon, Fri/Sat/Sun -> Wed. Weekends can't be chosen.
+  // Only valid dates are saved to the "Request Date" cart attribute (YYYY-MM-DD).
+  // Holidays are not excluded.
+  var REQUEST_DATE_MIN_BUSINESS_DAYS = 3;
+
+  function isWeekend(d) {
+    var day = d.getDay();
+    return day === 0 || day === 6;
+  }
+
+  function earliestRequestDate() {
+    var d = new Date();
+    d.setHours(0, 0, 0, 0);
+    var counted = 0;
+    while (counted < REQUEST_DATE_MIN_BUSINESS_DAYS) {
+      d.setDate(d.getDate() + 1);
+      if (!isWeekend(d)) counted++;
+    }
+    return d;
+  }
+
+  function toYMD(d) {
+    var m = String(d.getMonth() + 1).padStart(2, '0');
+    var day = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+
+  // Parse YYYY-MM-DD as a local date (new Date('YYYY-MM-DD') would be UTC midnight).
+  function parseYMD(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+    if (!m) return null;
+    var d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return (d.getMonth() === Number(m[2]) - 1) ? d : null;
+  }
+
+  function formatRequestDate(d) {
+    return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  // Returns '' when the field is empty or valid, otherwise the error message.
+  function requestDateError(value) {
+    if (!value) return '';
+    var d = parseYMD(value);
+    if (!d) return 'Please enter a valid date.';
+    var min = earliestRequestDate();
+    if (d < min) return 'Please choose a date on or after ' + formatRequestDate(min) + ' (3 business days minimum).';
+    if (isWeekend(d)) return 'Please choose a weekday (Monday to Friday).';
+    return '';
+  }
+
+  function showRequestDateError(message) {
+    var field = document.getElementById('cart-request-date');
+    var err = document.getElementById('cart-request-date-error');
+    if (err) { err.textContent = message; err.hidden = !message; }
+    if (field) {
+      field.classList.toggle('cart-attributes__input--invalid', !!message);
+      field.setAttribute('aria-invalid', message ? 'true' : 'false');
+    }
+  }
+
+  function saveRequestDate(value) {
+    var fd = new FormData();
+    fd.append('attributes[Request Date]', value);
+    return fetch('/cart/update.js', { method: 'POST', body: fd })
+      .catch(function (e) { console.error('Error saving Request Date:', e); });
+  }
+
+  // Called before Pay Later. Returns true when the order may proceed.
+  function requireValidRequestDate() {
+    var field = document.getElementById('cart-request-date');
+    if (!field) return true;
+    var message = requestDateError(field.value);
+    showRequestDateError(message);
+    if (message) {
+      if (field.scrollIntoView) field.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      field.focus({ preventScroll: true });
+    }
+    return !message;
+  }
+
+  (function initRequestDate() {
+    var field = document.getElementById('cart-request-date');
+    if (!field) return;
+    var min = earliestRequestDate();
+    field.min = toYMD(min);
+    var earliestLabel = document.getElementById('cart-request-date-earliest');
+    if (earliestLabel) earliestLabel.textContent = formatRequestDate(min);
+
+    var lastSaved = {{ cart.attributes['Request Date'] | default: '' | json }};
+
+    field.addEventListener('change', function () {
+      var message = requestDateError(field.value);
+      showRequestDateError(message);
+      // Never save an invalid date; clearing the field clears the attribute.
+      var toSave = message ? '' : field.value;
+      if (toSave !== lastSaved) {
+        lastSaved = toSave;
+        saveRequestDate(toSave);
+      }
+    });
+
+    // A date saved on an earlier visit may now be too soon: drop it and say why.
+    if (field.value && requestDateError(field.value)) {
+      field.value = '';
+      lastSaved = '';
+      saveRequestDate('');
+      showRequestDateError('Your previous request date is no longer available. Please choose a new date.');
+    }
+  })();
+
   if (payLaterBtn) {
     payLaterBtn.addEventListener('click', function() {
       if (!requireTargetPO()) return;
+      if (!requireValidRequestDate()) return;
       payLaterModal.classList.add('active');
       loadCartData();
       updatePayLaterSummary();
@@ -2580,6 +2717,11 @@ document.addEventListener('DOMContentLoaded', function() {
         return;
       }
 
+      if (!requireValidRequestDate()) {
+        payLaterModal.classList.remove('active');
+        return;
+      }
+
       if (!selectedShippingMethod) {
         showShippingMessage('Please select a shipping method before submitting.', 'error');
         return;
@@ -2652,6 +2794,10 @@ document.addEventListener('DOMContentLoaded', function() {
             project_number: projectNumber,
             gl_account: glAccount,
             special_instructions: specialInstructions,
+            request_date: (function () {
+              var rd = document.getElementById('cart-request-date');
+              return rd && rd.value && !requestDateError(rd.value) ? rd.value : '';
+            })(),
             shipping: shipping,
             billing: billing,
             selected_shipping_method: selectedShippingMethod,
@@ -2675,6 +2821,7 @@ document.addEventListener('DOMContentLoaded', function() {
             var clearAttributesData = new FormData();
             clearAttributesData.append('note', '');
             clearAttributesData.append('attributes[PO Number]', '');
+            clearAttributesData.append('attributes[Request Date]', '');
             clearAttributesData.append('attributes[Project Number]', '');
             clearAttributesData.append('attributes[G/L Account]', '');
 
@@ -2705,6 +2852,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (poField) poField.value = '';
                 var poMiddleField = document.getElementById('cart-po-middle');
                 if (poMiddleField) poMiddleField.value = '';
+                var requestDateField = document.getElementById('cart-request-date');
+                if (requestDateField) requestDateField.value = '';
                 var projectNumField = document.getElementById('cart-project-number');
                 var glAcctField = document.getElementById('cart-gl-account');
                 if (projectNumField) projectNumField.value = '';
