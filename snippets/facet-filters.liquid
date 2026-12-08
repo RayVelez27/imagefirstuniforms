@@ -3,6 +3,7 @@ Code that create the faceted search for the collection and search pages. It curr
 
   - filters: either the collection or search filters
   - filters_position: can either be "always_visible" or "drawer"
+  - gender_filter: true to add the theme-side Gender filter (Men / Women / Unisex) as the last group
 {%- endcomment -%}
 
 {%- assign color_label_list = 'general.label.color' | t | replace: ', ', ',' | downcase | split: ',' -%}
@@ -239,6 +240,35 @@ Code that create the faceted search for the collection and search pages. It curr
           {%- endif -%}
         {%- endfor -%}
         {%- endfor -%}
+
+        {%- comment -%}
+          Gender filter (theme-side, always last). Not a Shopify filter: products aren't tagged.
+          assets/gender-filter.js reads each product's title ("Men's" -> Men, "Women's" -> Women,
+          otherwise Unisex) and filters the grid. The inputs are named "gender" (not "filter.*"),
+          so they don't trigger Shopify's filter reload, but they ride along in the URL when
+          another filter changes, which keeps the selection.
+        {%- endcomment -%}
+        {%- if gender_filter and request.page_type == 'collection' -%}
+          <div class="product-facet__filter-item" data-gender-filter>
+            <button type="button" is="toggle-button" class="collapsible-toggle text--strong" aria-controls="facet-filter-gender" aria-expanded="false">
+              Gender
+              {%- render 'icon' with 'chevron', inline: true -%}
+            </button>
+
+            <collapsible-content animate-items id="facet-filter-gender" class="collapsible">
+              <div class="collapsible__content">
+                {%- assign gender_options = 'Men,Women,Unisex' | split: ',' -%}
+                {%- for gender_option in gender_options -%}
+                  {%- assign gender_value = gender_option | downcase -%}
+                  <div class="checkbox-container">
+                    <input class="checkbox" type="checkbox" name="gender" id="gender-filter-{{ gender_value }}" value="{{ gender_value }}">
+                    <label for="gender-filter-{{ gender_value }}">{{ gender_option }} <span data-gender-count="{{ gender_value }}"></span>&lrm;</label>
+                  </div>
+                {%- endfor -%}
+              </div>
+            </collapsible-content>
+          </div>
+        {%- endif -%}
       </div>
 
       <noscript>

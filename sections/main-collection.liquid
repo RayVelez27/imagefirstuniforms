@@ -88,6 +88,7 @@
 
 <section>
   <div class="container">
+    <script src="{{ 'gender-filter.js' | asset_url }}" defer></script>
     <product-facet section-id="{{ section.id }}" class="product-facet">
       {%- if section.settings.show_filters and collection.filters != empty -%}
         {%- if section.settings.filter_position == 'always_visible' -%}
@@ -97,11 +98,11 @@
                 <p class="heading {% if settings.heading_text_transform == 'uppercase' %}h6{% else %}h5{% endif %}">{{ 'collection.general.filters' | t }}</p>
               </div>
 
-              {%- render 'facet-filters', filters: collection.filters, filters_position: section.settings.filter_position -%}
+              {%- render 'facet-filters', filters: collection.filters, filters_position: section.settings.filter_position, gender_filter: true -%}
             </safe-sticky>
           </div>
         {%- else -%}
-          {%- render 'facet-filters', filters: collection.filters, filters_position: section.settings.filter_position -%}
+          {%- render 'facet-filters', filters: collection.filters, filters_position: section.settings.filter_position, gender_filter: true -%}
         {%- endif -%}
       {%- endif -%}
 
@@ -216,7 +217,7 @@
           {%- endif -%}
 
           {%- paginate collection.products by section.settings.products_per_page -%}
-            <product-list {% if settings.stagger_products_apparition %}stagger-apparition{% endif %} class="product-facet__product-list product-list anchor">
+            <product-list {% if settings.stagger_products_apparition %}stagger-apparition{% endif %} class="product-facet__product-list product-list anchor" data-pages="{{ paginate.pages }}">
               {%- if section.settings.filter_position == 'always_visible' and section.settings.show_filters and collection.filters != empty -%}
                 {%- assign sidebar_width = 305 -%}
               {% else %}
