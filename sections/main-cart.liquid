@@ -937,29 +937,76 @@
                 {%- for block in section.blocks -%}
                   {%- case block.type -%}
                     {%- when 'totals' -%}
-                      <div class="cart__recap-block" {{ block.shopify_attributes }}>
-                        <div class="cart__total-container">
-                          <span class="heading h6">{{ 'cart.general.total' | t }}</span>
+                      {%- comment -%}
+                        Order summary: Subtotal, order-level discounts, Shipping, Taxes, Estimated total.
+                        Shipping and tax depend on the shipping address, which isn't known on the cart
+                        (it's chosen in the Pay Later modal or at checkout), so they read "Calculated at
+                        next step" and the total is labeled as an estimate. The cart page reloads after
+                        every quantity change, so these Liquid values are always current.
+                      {%- endcomment -%}
+                      <div class="cart__recap-block cart__summary" {{ block.shopify_attributes }}>
+                        <dl class="cart__summary-list">
+                          <div class="cart__summary-row">
+                            <dt>Subtotal</dt>
+                            <dd>{{ cart.items_subtotal_price | money }}</dd>
+                          </div>
+
+                          {%- for discount_application in cart.cart_level_discount_applications -%}
+                            <div class="cart__summary-row cart__discount">
+                              <dt><span class="cart__discount-badge discount-badge">{%- render 'icon' with 'discount-badge' -%}{{ discount_application.title }}</span></dt>
+                              <dd class="cart__discount-price">-{{ discount_application.total_allocated_amount | money }}</dd>
+                            </div>
+                          {%- endfor -%}
+
+                          {%- if cart.requires_shipping -%}
+                            <div class="cart__summary-row">
+                              <dt>Shipping</dt>
+                              <dd class="cart__summary-pending">Calculated at next step</dd>
+                            </div>
+                          {%- endif -%}
+
+                          <div class="cart__summary-row">
+                            <dt>Taxes</dt>
+                            <dd class="cart__summary-pending">{% if cart.taxes_included %}Included in prices{% else %}Calculated at next step{% endif %}</dd>
+                          </div>
+                        </dl>
+
+                        <div class="cart__total-container cart__summary-total">
+                          <span class="heading h6">Estimated total</span>
                           <span class="heading h6">{{ cart.total_price | money_with_currency }}</span>
                         </div>
-
-                        {%- if cart.cart_level_discount_applications != blank -%}
-                          <ul class="cart__discount-list list--unstyled" role="list">
-                            {%- for discount_application in cart.cart_level_discount_applications -%}
-                              <li class="cart__discount">
-                                <span class="cart__discount-badge discount-badge">{%- render 'icon' with 'discount-badge' -%}{{ discount_application.title }}</span>
-                                <span class="cart__discount-price">-{{ discount_application.total_allocated_amount | money }}</span>
-                              </li>
-                            {%- endfor -%}
-                          </ul>
-                        {%- endif -%}
-
-                        {%- capture shipping_tax_note -%}{{ 'cart.general.shipping_tax_note_html' | t: link: shop.shipping_policy.url }}{%- endcapture -%}
-
-                        {%- if shipping_tax_note != '' -%}
-                          <p class="cart__tax-note text--subdued">{{ shipping_tax_note }}</p>
-                        {%- endif -%}
                       </div>
+
+                      <style>
+                        .cart__summary-list {
+                          display: grid;
+                          gap: 10px;
+                          margin: 0 0 16px;
+                        }
+
+                        .cart__summary-row {
+                          display: flex;
+                          flex-wrap: wrap;
+                          justify-content: space-between;
+                          align-items: center;
+                          gap: 10px;
+                        }
+
+                        .cart__summary-row dt,
+                        .cart__summary-row dd {
+                          margin: 0;
+                        }
+
+                        .cart__summary-pending {
+                          color: rgba(var(--text-color), .65);
+                          font-size: 0.875rem;
+                        }
+
+                        .cart__summary-total {
+                          padding-top: 16px;
+                          border-top: 1px solid rgb(var(--border-color));
+                        }
+                      </style>
 
                     {%- when 'order_note' -%}
                       <div class="cart__recap-note" {{ block.shopify_attributes }}>
@@ -1260,6 +1307,36 @@
         </div>
       </div>
       {%- endunless -%}
+
+      <hr class="pay-later-divider">
+
+      {%- comment -%}
+        Order summary with the real total. Filled by updatePayLaterSummary() once a shipping
+        method (or Local Pickup) is chosen: shipping comes from the chosen rate, tax and total
+        from the calculate-draft-order function (same inputs as the draft order that Submit creates).
+      {%- endcomment -%}
+      <div class="pay-later-section pay-later-section-full pay-later-summary" id="pay-later-summary" aria-live="polite">
+        <h3>Order Summary</h3>
+        <p class="pay-later-summary__prompt" id="pay-later-summary-prompt">Select a shipping method to see your total.</p>
+        <dl class="pay-later-summary__list" id="pay-later-summary-list" hidden>
+          <div class="pay-later-summary__row">
+            <dt>Subtotal</dt>
+            <dd id="pay-later-summary-subtotal"></dd>
+          </div>
+          <div class="pay-later-summary__row">
+            <dt id="pay-later-summary-shipping-label">Shipping</dt>
+            <dd id="pay-later-summary-shipping"></dd>
+          </div>
+          <div class="pay-later-summary__row">
+            <dt>Tax</dt>
+            <dd id="pay-later-summary-tax"></dd>
+          </div>
+          <div class="pay-later-summary__row pay-later-summary__row--total">
+            <dt id="pay-later-summary-total-label">Total</dt>
+            <dd id="pay-later-summary-total"></dd>
+          </div>
+        </dl>
+      </div>
 
       <hr class="pay-later-divider">
 
@@ -1673,6 +1750,42 @@
   border-top: 2px solid #f5f5f5;
   margin: 0;
 }
+.pay-later-summary__prompt {
+  margin: 0;
+  color: #666;
+  font-size: 0.9375rem;
+}
+.pay-later-summary__list {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+}
+.pay-later-summary__list[hidden] {
+  display: none;
+}
+.pay-later-summary__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+.pay-later-summary__row dt,
+.pay-later-summary__row dd {
+  margin: 0;
+}
+.pay-later-summary__row dd {
+  font-variant-numeric: tabular-nums;
+}
+.pay-later-summary__row--total {
+  padding-top: 0.6rem;
+  border-top: 1px solid #e5e5e5;
+  font-weight: 700;
+  font-size: 1.0625rem;
+}
+.pay-later-summary__pending {
+  color: #666;
+  font-size: 0.875rem;
+}
 .pay-later-submit-section {
   display: flex;
   flex-direction: column;
@@ -1803,6 +1916,7 @@ document.addEventListener('DOMContentLoaded', function() {
       // Update toggle styling
       if (deliveryMethodShip) deliveryMethodShip.classList.remove('selected');
       if (deliveryMethodPickup) deliveryMethodPickup.classList.add('selected');
+      updatePayLaterSummary();
     } else {
       // Show shipping address and shipping method sections
       if (shippingAddressSection) shippingAddressSection.style.display = '';
@@ -1824,6 +1938,7 @@ document.addEventListener('DOMContentLoaded', function() {
       // Update toggle styling
       if (deliveryMethodShip) deliveryMethodShip.classList.add('selected');
       if (deliveryMethodPickup) deliveryMethodPickup.classList.remove('selected');
+      updatePayLaterSummary();
     }
   }
 
@@ -2211,6 +2326,7 @@ document.addEventListener('DOMContentLoaded', function() {
       if (!requireTargetPO()) return;
       payLaterModal.classList.add('active');
       loadCartData();
+      updatePayLaterSummary();
       // Auto-populate shipping email for limited, Manager+Extended, and Target Hospitality customers
       if (isLimitedCustomer || isManagerExtended || isTargetCustomer) {
         var shippingEmailField = document.getElementById('pay-later-email');
@@ -2299,6 +2415,162 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
+  // Shipping + billing objects for the draft order, read from the Pay Later form.
+  // Shared by Submit (create-draft-order) and the order summary (calculate-draft-order)
+  // so both send Shopify the same address.
+  function collectPayLaterAddresses() {
+    var formData = new FormData(payLaterForm);
+    var shipping = {};
+    var billing = {};
+    formData.forEach(function(value, key) {
+      if (key.startsWith('billing_')) {
+        billing[key.replace('billing_', '')] = value;
+      } else {
+        shipping[key] = value;
+      }
+    });
+
+    // For Local Pickup: shipping address fields are hidden/empty.
+    // Use billing data so the draft order gets proper email, name, etc.
+    var isLocalPickup = selectedShippingMethod && selectedShippingMethod.code === 'LOCAL_PICKUP';
+    if (isLocalPickup) {
+      shipping.email = billing.email || shipping.email;
+      shipping.phone = billing.phone || shipping.phone;
+      shipping.first_name = billing.first_name || shipping.first_name;
+      shipping.last_name = billing.last_name || shipping.last_name;
+      shipping.company = billing.company || shipping.company;
+      // Use the pickup location as the shipping address
+      shipping.address = '400 Overpeck Avenue';
+      shipping.address2 = '';
+      shipping.city = 'Englewood';
+      shipping.province = 'NJ';
+      shipping.zip = '07631';
+      shipping.country = 'United States';
+    }
+
+    return { shipping: shipping, billing: billing };
+  }
+
+  // ===== Pay Later order summary (real total before submitting) =====
+  // Shipping is the chosen rate; tax and total come from calculate-draft-order, which
+  // runs Shopify's draft order calculation on the same items/address/shipping line
+  // that Submit sends to create-draft-order. If that call fails, the summary still
+  // shows the real shipping, with tax "Calculated on invoice" and a pre-tax total.
+  var payLaterSummaryRequestId = 0;
+  var payLaterSummaryTimer = null;
+
+  function formatSummaryMoney(amount, currency) {
+    var n = Number(amount);
+    if (!isFinite(n)) return '';
+    try {
+      return new Intl.NumberFormat(undefined, { style: 'currency', currency: currency || {{ cart.currency.iso_code | json }} }).format(n);
+    } catch (e) {
+      return '$' + n.toFixed(2);
+    }
+  }
+
+  function setSummaryRow(id, text, pending) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle('pay-later-summary__pending', !!pending);
+  }
+
+  function showSummaryPrompt(text) {
+    var prompt = document.getElementById('pay-later-summary-prompt');
+    var list = document.getElementById('pay-later-summary-list');
+    if (prompt) { prompt.textContent = text; prompt.hidden = false; }
+    if (list) list.hidden = true;
+  }
+
+  function showSummaryList() {
+    var prompt = document.getElementById('pay-later-summary-prompt');
+    var list = document.getElementById('pay-later-summary-list');
+    if (prompt) prompt.hidden = true;
+    if (list) list.hidden = false;
+  }
+
+  // Debounced so typing in the address fields doesn't fire a request per keystroke.
+  function schedulePayLaterSummary(delay) {
+    clearTimeout(payLaterSummaryTimer);
+    payLaterSummaryTimer = setTimeout(updatePayLaterSummary, delay || 0);
+  }
+
+  function updatePayLaterSummary() {
+    if (!document.getElementById('pay-later-summary')) return;
+    var requestId = ++payLaterSummaryRequestId;
+
+    if (!selectedShippingMethod) {
+      showSummaryPrompt('Select a shipping method to see your total.');
+      return;
+    }
+
+    var method = selectedShippingMethod;
+    var shippingPrice = Number(method.price) || 0;
+    var isPickup = method.code === 'LOCAL_PICKUP';
+    var shippingLabel = document.getElementById('pay-later-summary-shipping-label');
+    if (shippingLabel) shippingLabel.textContent = isPickup ? 'Local Pickup' : 'Shipping';
+
+    showSummaryList();
+    setSummaryRow('pay-later-summary-subtotal', 'Calculating…', true);
+    setSummaryRow('pay-later-summary-shipping', shippingPrice === 0 ? 'Free' : formatSummaryMoney(shippingPrice), false);
+    setSummaryRow('pay-later-summary-tax', 'Calculating…', true);
+    setSummaryRow('pay-later-summary-total', 'Calculating…', true);
+
+    var cartData = null;
+    fetch('/cart.js')
+      .then(function(res) { return res.json(); })
+      .then(function(cart) {
+        cartData = cart;
+        var collected = collectPayLaterAddresses();
+        return fetch('https://image-first-portal.netlify.app/.netlify/functions/calculate-draft-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            cart: { items: (cart.items || []).map(function(item) { return { variant_id: item.variant_id, quantity: item.quantity }; }) },
+            shipping: collected.shipping,
+            selected_shipping_method: method
+          })
+        });
+      })
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        if (requestId !== payLaterSummaryRequestId) return; // a newer update is in flight
+        if (!data || !data.success) throw new Error((data && data.message) || 'Calculation failed');
+        var currency = data.currency;
+        var totalLabel = document.getElementById('pay-later-summary-total-label');
+        if (totalLabel) totalLabel.textContent = 'Total';
+        setSummaryRow('pay-later-summary-subtotal', formatSummaryMoney(data.subtotal, currency), false);
+        setSummaryRow('pay-later-summary-shipping', Number(data.shipping) === 0 ? 'Free' : formatSummaryMoney(data.shipping, currency), false);
+        setSummaryRow('pay-later-summary-tax', formatSummaryMoney(data.tax, currency), false);
+        setSummaryRow('pay-later-summary-total', formatSummaryMoney(data.total, currency), false);
+      })
+      .catch(function(err) {
+        if (requestId !== payLaterSummaryRequestId) return;
+        console.error('Pay Later summary: could not calculate totals', err);
+        // Fallback: the draft order is priced at each variant's regular price.
+        var subtotalCents = 0;
+        ((cartData && cartData.items) || []).forEach(function(item) {
+          subtotalCents += (item.original_price != null ? item.original_price : item.price) * item.quantity;
+        });
+        var subtotal = subtotalCents / 100;
+        var totalLabel = document.getElementById('pay-later-summary-total-label');
+        if (totalLabel) totalLabel.textContent = 'Total before tax';
+        setSummaryRow('pay-later-summary-subtotal', cartData ? formatSummaryMoney(subtotal) : '—', !cartData);
+        setSummaryRow('pay-later-summary-tax', 'Calculated on invoice', true);
+        setSummaryRow('pay-later-summary-total', cartData ? formatSummaryMoney(subtotal + shippingPrice) : '—', !cartData);
+      });
+  }
+
+  // Tax depends on the address, so recalculate when it changes (once a method is chosen).
+  ['pay-later-address', 'pay-later-address2', 'pay-later-city', 'pay-later-province', 'pay-later-zip', 'pay-later-country'].forEach(function(id) {
+    var field = document.getElementById(id);
+    if (!field) return;
+    field.addEventListener('change', function() {
+      if (selectedShippingMethod) schedulePayLaterSummary(400);
+    });
+  });
+
   if (payLaterForm) {
     payLaterForm.addEventListener('submit', function(e) {
       e.preventDefault();
@@ -2320,34 +2592,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
       payLaterMessage.textContent = 'Processing...';
 
-      var formData = new FormData(payLaterForm);
-      var shipping = {};
-      var billing = {};
-      formData.forEach(function(value, key) {
-        if (key.startsWith('billing_')) {
-          billing[key.replace('billing_', '')] = value;
-        } else {
-          shipping[key] = value;
-        }
-      });
-
-      // For Local Pickup: shipping address fields are hidden/empty.
-      // Use billing data so the draft order gets proper email, name, etc.
-      var isLocalPickup = selectedShippingMethod && selectedShippingMethod.code === 'LOCAL_PICKUP';
-      if (isLocalPickup) {
-        shipping.email = billing.email || shipping.email;
-        shipping.phone = billing.phone || shipping.phone;
-        shipping.first_name = billing.first_name || shipping.first_name;
-        shipping.last_name = billing.last_name || shipping.last_name;
-        shipping.company = billing.company || shipping.company;
-        // Use the pickup location as the shipping address
-        shipping.address = '400 Overpeck Avenue';
-        shipping.address2 = '';
-        shipping.city = 'Englewood';
-        shipping.province = 'NJ';
-        shipping.zip = '07631';
-        shipping.country = 'United States';
-      }
+      var collected = collectPayLaterAddresses();
+      var shipping = collected.shipping;
+      var billing = collected.billing;
 
       if (selectedShippingMethod) {
         shipping.selected_shipping_method = selectedShippingMethod;
@@ -2718,6 +2965,8 @@ document.addEventListener('DOMContentLoaded', function() {
     if (radio) {
       radio.checked = true;
     }
+
+    updatePayLaterSummary();
   }
 
   function showShippingMessage(message, type) {
