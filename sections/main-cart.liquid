@@ -574,9 +574,48 @@
                 {%- endif -%}
                 {%- unless is_bulk_order_customer or has_akima_tag -%}
                 <div class="cart-attributes__field cart-attributes__field--po">
-                  <label class="cart-attributes__label" for="cart-po-number">
+                  <label class="cart-attributes__label" for="{% if has_target_tag %}cart-po-middle{% else %}cart-po-number{% endif %}">
                     PO Number{% if has_target_tag %} <span class="cart-attributes__required">(required for Pay Later)</span>{% elsif po_readonly %} <span class="cart-attributes__readonly-badge">(Auto-filled)</span>{% endif %}
                   </label>
+                  {%- if has_target_tag -%}
+                    {%- comment -%}
+                      Target Hospitality PO format: US + 7 characters + P (e.g. US1234567P).
+                      "US" and "P" are fixed; the shopper types only the 7 middle characters
+                      into #cart-po-middle. The hidden #cart-po-number holds the full PO (or
+                      blank until all 7 are entered) and is what gets saved and submitted.
+                    {%- endcomment -%}
+                    {%- assign th_po_saved = cart.attributes['PO Number'] | default: '' | strip | upcase -%}
+                    {%- assign th_po_middle = '' -%}
+                    {%- assign th_po_head = th_po_saved | slice: 0, 2 -%}
+                    {%- assign th_po_tail = th_po_saved | slice: 9, 1 -%}
+                    {%- if th_po_saved.size == 10 and th_po_head == 'US' and th_po_tail == 'P' -%}
+                      {%- assign th_po_middle = th_po_saved | slice: 2, 7 -%}
+                    {%- endif -%}
+                    <div class="cart-attributes__po-format">
+                      <span class="cart-attributes__po-affix" aria-hidden="true">US</span>
+                      <input
+                        type="text"
+                        id="cart-po-middle"
+                        class="cart-attributes__input cart-attributes__po-middle"
+                        value="{{ th_po_middle | escape }}"
+                        placeholder="XXXXXXX"
+                        maxlength="7"
+                        autocomplete="off"
+                        autocapitalize="characters"
+                        spellcheck="false"
+                        aria-describedby="cart-po-number-hint cart-po-number-error"
+                      >
+                      <span class="cart-attributes__po-affix" aria-hidden="true">P</span>
+                    </div>
+                    <input
+                      type="hidden"
+                      id="cart-po-number"
+                      name="attributes[PO Number]"
+                      value="{% if th_po_middle != blank %}US{{ th_po_middle | escape }}P{% endif %}"
+                    >
+                    <span id="cart-po-number-hint" class="cart-attributes__hint">Format: US<strong>XXXXXXX</strong>P &mdash; enter the 7 middle characters.</span>
+                    <span id="cart-po-number-error" class="cart-attributes__error" role="alert" hidden>Please enter all 7 characters of your PO Number (USXXXXXXXP) to use Pay Later.</span>
+                  {%- else -%}
                   <input
                     type="text"
                     id="cart-po-number"
@@ -585,10 +624,7 @@
                     value="{{ cart.attributes['PO Number'] }}"
                     placeholder="Enter your PO number"
                     {% if po_readonly %}readonly{% endif %}
-                    {% if has_target_tag %}aria-describedby="cart-po-number-error"{% endif %}
                   >
-                  {%- if has_target_tag -%}
-                  <span id="cart-po-number-error" class="cart-attributes__error" role="alert" hidden>Please enter a PO Number to use Pay Later.</span>
                   {%- endif -%}
                 </div>
                 {%- endunless -%}
@@ -708,6 +744,33 @@
 
               .cart-attributes__input--invalid {
                 border-color: #c0392b;
+              }
+
+              /* Target Hospitality PO: fixed "US" ... "P" around the 7 typed characters */
+              .cart-attributes__po-format {
+                display: flex;
+                align-items: center;
+                gap: 0.5rem;
+              }
+
+              .cart-attributes__po-affix {
+                font-weight: 600;
+                font-size: 0.9375rem;
+                color: rgb(var(--text-color));
+              }
+
+              .cart-attributes__po-middle {
+                flex: 1 1 auto;
+                min-width: 0;
+                text-transform: uppercase;
+                letter-spacing: 0.15em;
+              }
+
+              .cart-attributes__hint {
+                display: block;
+                margin-top: 0.35rem;
+                font-size: 0.8125rem;
+                color: #666;
               }
 
               .cart-attributes__readonly-badge {
@@ -2069,18 +2132,23 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // Target Hospitality: the PO Number must be typed in the cart before Pay Later.
   // Pay Now / express checkout don't need one. Returns true when the order may proceed.
+  // TH POs are always US + 7 characters + P. The shopper types only the middle 7
+  // into #cart-po-middle; the hidden #cart-po-number carries the full PO.
+  var TARGET_PO_PATTERN = /^US[A-Z0-9]{7}P$/;
+
   function requireTargetPO() {
     if (!isTargetCustomer) return true;
     var poField = document.getElementById('cart-po-number');
-    if (!poField) return true;
-    var ok = poField.value.trim() !== '';
+    var middleField = document.getElementById('cart-po-middle');
+    if (!poField || !middleField) return true;
+    var ok = TARGET_PO_PATTERN.test(poField.value);
     var err = document.getElementById('cart-po-number-error');
     if (err) err.hidden = ok;
-    poField.classList.toggle('cart-attributes__input--invalid', !ok);
-    poField.setAttribute('aria-invalid', ok ? 'false' : 'true');
+    middleField.classList.toggle('cart-attributes__input--invalid', !ok);
+    middleField.setAttribute('aria-invalid', ok ? 'false' : 'true');
     if (!ok) {
-      if (poField.scrollIntoView) poField.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      poField.focus({ preventScroll: true });
+      if (middleField.scrollIntoView) middleField.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      middleField.focus({ preventScroll: true });
     }
     return ok;
   }
@@ -2088,21 +2156,54 @@ document.addEventListener('DOMContentLoaded', function() {
   (function initTargetPO() {
     if (!isTargetCustomer) return;
     var poField = document.getElementById('cart-po-number');
-    if (!poField) return;
-    poField.addEventListener('input', function () {
-      if (poField.value.trim() !== '') {
+    var middleField = document.getElementById('cart-po-middle');
+    if (!poField || !middleField) return;
+
+    // Keep the middle to 7 uppercase letters/digits (a pasted full "US1234567P"
+    // is unwrapped), and the hidden full PO in step: blank until all 7 are in.
+    function syncTargetPO() {
+      var raw = middleField.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (raw.length === 10 && TARGET_PO_PATTERN.test(raw)) raw = raw.slice(2, 9);
+      raw = raw.slice(0, 7);
+      if (middleField.value !== raw) middleField.value = raw;
+      var full = raw.length === 7 ? 'US' + raw + 'P' : '';
+      var changed = poField.value !== full;
+      poField.value = full;
+      return changed;
+    }
+
+    middleField.addEventListener('input', function () {
+      if (syncTargetPO()) {
+        // Reuse the existing debounced cart-attribute save bound to #cart-po-number.
+        poField.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      if (TARGET_PO_PATTERN.test(poField.value)) {
         var err = document.getElementById('cart-po-number-error');
         if (err) err.hidden = true;
-        poField.classList.remove('cart-attributes__input--invalid');
-        poField.setAttribute('aria-invalid', 'false');
+        middleField.classList.remove('cart-attributes__input--invalid');
+        middleField.setAttribute('aria-invalid', 'false');
       }
     });
-    // Save the typed PO as soon as the field is left (the input handler debounces 1s).
-    poField.addEventListener('change', function () {
+    // Save the PO as soon as the field is left (the input handler debounces 1s).
+    middleField.addEventListener('change', function () {
+      syncTargetPO();
       if (typeof window.updateCartAttribute === 'function') {
         window.updateCartAttribute('attributes[PO Number]', poField.value);
       }
     });
+
+    // Normalize whatever was on the cart when the page loaded. A PO saved earlier in
+    // another format (e.g. before this format was required) is dropped from the cart
+    // too, so it can't ride along on an order. Posted directly: window.updateCartAttribute
+    // may not be defined yet.
+    syncTargetPO();
+    var savedPO = {{ cart.attributes['PO Number'] | default: '' | json }};
+    if (savedPO && savedPO !== poField.value) {
+      var fd = new FormData();
+      fd.append('attributes[PO Number]', poField.value);
+      fetch('/cart/update.js', { method: 'POST', body: fd })
+        .catch(function (e) { console.error('Error normalizing PO Number:', e); });
+    }
   })();
 
   if (payLaterBtn) {
@@ -2355,6 +2456,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 document.getElementById('cart-special-instructions').value = '';
                 var poField = document.getElementById('cart-po-number');
                 if (poField) poField.value = '';
+                var poMiddleField = document.getElementById('cart-po-middle');
+                if (poMiddleField) poMiddleField.value = '';
                 var projectNumField = document.getElementById('cart-project-number');
                 var glAcctField = document.getElementById('cart-gl-account');
                 if (projectNumField) projectNumField.value = '';
