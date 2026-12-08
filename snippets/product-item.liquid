@@ -8,7 +8,7 @@
   {%- assign product_url_contains_query = false -%}
 {%- endif -%}
 
-<product-item class="product-item {% unless product.available %}product-item--sold-out{% endunless %} {% if bulk_order_mode %}product-item--bulk-order{% endif %}" {% if reveal %}reveal{% endif %} {% if bulk_order_mode %}data-bulk-variant-id="{{ product.first_available_variant.id }}" data-bulk-has-variants="{% if product.variants.size > 1 %}true{% else %}false{% endif %}"{% endif %}>
+<product-item data-product-title="{{ product.title | escape }}" class="product-item {% unless product.available %}product-item--sold-out{% endunless %} {% if bulk_order_mode %}product-item--bulk-order{% endif %}" {% if reveal %}reveal{% endif %} {% if bulk_order_mode %}data-bulk-variant-id="{{ product.first_available_variant.id }}" data-bulk-has-variants="{% if product.variants.size > 1 %}true{% else %}false{% endif %}"{% endif %}>
   {%- capture product_labels -%}
     {%- if product.metafields.custom.badges != blank -%}
       {%- for custom_badge in product.metafields.custom.badges.value -%}
