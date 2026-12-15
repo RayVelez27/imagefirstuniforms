@@ -598,47 +598,27 @@
                 {%- endif -%}
                 {%- unless is_bulk_order_customer or has_akima_tag -%}
                 <div class="cart-attributes__field cart-attributes__field--po">
-                  <label class="cart-attributes__label" for="{% if has_target_tag %}cart-po-middle{% else %}cart-po-number{% endif %}">
+                  <label class="cart-attributes__label" for="cart-po-number">
                     PO Number{% if has_target_tag %} <span class="cart-attributes__required">(required for Pay Later)</span>{% elsif po_readonly %} <span class="cart-attributes__readonly-badge">(Auto-filled)</span>{% endif %}
                   </label>
                   {%- if has_target_tag -%}
                     {%- comment -%}
-                      Target Hospitality PO format: US + 7 characters + P (e.g. US1234567P).
-                      "US" and "P" are fixed; the shopper types only the 7 middle characters
-                      into #cart-po-middle. The hidden #cart-po-number holds the full PO (or
-                      blank until all 7 are entered) and is what gets saved and submitted.
+                      Target Hospitality PO format: US + 7 letters/digits + P (e.g. US1234567P).
+                      The shopper types the whole PO into an open field; no format hint is shown.
+                      A wrong value only gets a generic error (checked in initTargetPO below).
                     {%- endcomment -%}
-                    {%- assign th_po_saved = cart.attributes['PO Number'] | default: '' | strip | upcase -%}
-                    {%- assign th_po_middle = '' -%}
-                    {%- assign th_po_head = th_po_saved | slice: 0, 2 -%}
-                    {%- assign th_po_tail = th_po_saved | slice: 9, 1 -%}
-                    {%- if th_po_saved.size == 10 and th_po_head == 'US' and th_po_tail == 'P' -%}
-                      {%- assign th_po_middle = th_po_saved | slice: 2, 7 -%}
-                    {%- endif -%}
-                    <div class="cart-attributes__po-format">
-                      <span class="cart-attributes__po-affix" aria-hidden="true">US</span>
-                      <input
-                        type="text"
-                        id="cart-po-middle"
-                        class="cart-attributes__input cart-attributes__po-middle"
-                        value="{{ th_po_middle | escape }}"
-                        placeholder="XXXXXXX"
-                        maxlength="7"
-                        autocomplete="off"
-                        autocapitalize="characters"
-                        spellcheck="false"
-                        aria-describedby="cart-po-number-hint cart-po-number-error"
-                      >
-                      <span class="cart-attributes__po-affix" aria-hidden="true">P</span>
-                    </div>
                     <input
-                      type="hidden"
+                      type="text"
                       id="cart-po-number"
                       name="attributes[PO Number]"
-                      value="{% if th_po_middle != blank %}US{{ th_po_middle | escape }}P{% endif %}"
+                      class="cart-attributes__input"
+                      value="{{ cart.attributes['PO Number'] | escape }}"
+                      placeholder="Enter your PO number"
+                      autocomplete="off"
+                      spellcheck="false"
+                      aria-describedby="cart-po-number-error"
                     >
-                    <span id="cart-po-number-hint" class="cart-attributes__hint">Format: US<strong>XXXXXXX</strong>P &mdash; enter the 7 middle characters.</span>
-                    <span id="cart-po-number-error" class="cart-attributes__error" role="alert" hidden>Please enter all 7 characters of your PO Number (USXXXXXXXP) to use Pay Later.</span>
+                    <span id="cart-po-number-error" class="cart-attributes__error" role="alert" hidden></span>
                   {%- else -%}
                   <input
                     type="text"
@@ -768,26 +748,6 @@
 
               .cart-attributes__input--invalid {
                 border-color: #c0392b;
-              }
-
-              /* Target Hospitality PO: fixed "US" ... "P" around the 7 typed characters */
-              .cart-attributes__po-format {
-                display: flex;
-                align-items: center;
-                gap: 0.5rem;
-              }
-
-              .cart-attributes__po-affix {
-                font-weight: 600;
-                font-size: 0.9375rem;
-                color: rgb(var(--text-color));
-              }
-
-              .cart-attributes__po-middle {
-                flex: 1 1 auto;
-                min-width: 0;
-                text-transform: uppercase;
-                letter-spacing: 0.15em;
               }
 
               .cart-attributes__hint {
@@ -967,8 +927,16 @@
                         (it's chosen in the Pay Later modal or at checkout), so they read "Calculated at
                         next step" and the total is labeled as an estimate. The cart page reloads after
                         every quantity change, so these Liquid values are always current.
+
+                        Target Hospitality carts pinned to a location are the exception: the shipping
+                        address is already known (the location), so shipping and tax are calculated
+                        on the cart (updateCartSummaryEstimate in the script below) and fill these rows.
                       {%- endcomment -%}
-                      <div class="cart__recap-block cart__summary" {{ block.shopify_attributes }}>
+                      {%- assign th_cart_estimate = false -%}
+                      {%- if has_target_tag and cart.attributes['Location'] != blank and cart.requires_shipping and cart.taxes_included == false -%}
+                        {%- assign th_cart_estimate = true -%}
+                      {%- endif -%}
+                      <div class="cart__recap-block cart__summary" {{ block.shopify_attributes }}{% if th_cart_estimate %} data-th-estimate{% endif %}>
                         <dl class="cart__summary-list">
                           <div class="cart__summary-row">
                             <dt>Subtotal</dt>
@@ -984,20 +952,20 @@
 
                           {%- if cart.requires_shipping -%}
                             <div class="cart__summary-row">
-                              <dt>Shipping</dt>
-                              <dd class="cart__summary-pending">Calculated at next step</dd>
+                              <dt id="cart-summary-shipping-label">Shipping</dt>
+                              <dd id="cart-summary-shipping" class="cart__summary-pending">{% if th_cart_estimate %}Calculating…{% else %}Calculated at next step{% endif %}</dd>
                             </div>
                           {%- endif -%}
 
                           <div class="cart__summary-row">
                             <dt>Taxes</dt>
-                            <dd class="cart__summary-pending">{% if cart.taxes_included %}Included in prices{% else %}Calculated at next step{% endif %}</dd>
+                            <dd id="cart-summary-tax" class="cart__summary-pending">{% if cart.taxes_included %}Included in prices{% elsif th_cart_estimate %}Calculating…{% else %}Calculated at next step{% endif %}</dd>
                           </div>
                         </dl>
 
                         <div class="cart__total-container cart__summary-total">
                           <span class="heading h6">Estimated total</span>
-                          <span class="heading h6">{{ cart.total_price | money_with_currency }}</span>
+                          <span id="cart-summary-total" class="heading h6">{{ cart.total_price | money_with_currency }}</span>
                         </div>
                       </div>
 
@@ -2266,83 +2234,182 @@ document.addEventListener('DOMContentLoaded', function() {
     loadGlobalSettings();
   }
 
-  // Resolve any pinned location collection and apply its card-payment rule
-  initPinnedLocation();
+  // Resolve any pinned location collection and apply its card-payment rule, then
+  // show shipping + tax on the cart for that location (Target Hospitality).
+  initPinnedLocation().then(updateCartSummaryEstimate);
+
+  // ===== Cart order summary: shipping + tax for a pinned location (Target Hospitality) =====
+  // A TH cart is siloed to one location, so the shipping address is known before
+  // Pay Now / Pay Later. Shipping is the rate Pay Later would pick by default (first
+  // rate after the customer's filter); tax comes from calculate-draft-order, the same
+  // calculation the Pay Later summary uses. The page reloads on every cart change, so
+  // this runs once per load. On any failure the rows fall back to "Calculated at next step".
+  function updateCartSummaryEstimate() {
+    var summary = document.querySelector('.cart__summary[data-th-estimate]');
+    if (!summary) return;
+
+    var shippingEl = document.getElementById('cart-summary-shipping');
+    var shippingLabelEl = document.getElementById('cart-summary-shipping-label');
+    var taxEl = document.getElementById('cart-summary-tax');
+    var totalEl = document.getElementById('cart-summary-total');
+    var cartTotal = {{ cart.total_price | json }} / 100;
+    var currency = {{ cart.currency.iso_code | json }};
+
+    function setRow(el, text, pending) {
+      if (!el) return;
+      el.textContent = text;
+      el.classList.toggle('cart__summary-pending', !!pending);
+    }
+    function fallback(err) {
+      if (err) console.error('Cart summary: could not estimate shipping/tax', err);
+      setRow(shippingEl, 'Calculated at next step', true);
+      setRow(taxEl, 'Calculated at next step', true);
+    }
+
+    var loc = pinnedLocation;
+    if (!loc || !loc.zip) { fallback(); return; }
+
+    var cc = String(loc.country || 'US').toUpperCase();
+    var country = cc === 'CA' ? 'Canada' : (cc === 'US' || cc === 'USA') ? 'United States' : (loc.country || 'United States');
+    var zip = String(loc.zip).split('-')[0];
+
+    var params = [
+      'shipping_address[zip]=' + encodeURIComponent(zip),
+      'shipping_address[country]=' + encodeURIComponent(country)
+    ];
+    if (loc.state) params.push('shipping_address[province]=' + encodeURIComponent(loc.state));
+    if (loc.city) params.push('shipping_address[city]=' + encodeURIComponent(loc.city));
+    if (loc.address) params.push('shipping_address[address1]=' + encodeURIComponent(loc.address));
+
+    var method = null;
+    fetch('/cart/shipping_rates.json?' + params.join('&'))
+      .then(function(res) {
+        if (!res.ok) throw new Error('Shipping rates HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function(data) {
+        var rates = filterRatesForCustomer(data.shipping_rates || data.rates || []);
+        if (!rates.length) throw new Error('No shipping rates for the location');
+        var rate = rates[0];
+        var price = parseFloat(rate.price) || 0;
+        method = {
+          name: rate.name || rate.presentment_name,
+          price: price,
+          formatted_price: '$' + price.toFixed(2),
+          code: rate.code,
+          source: rate.source,
+          delivery_date: rate.delivery_date,
+          carrier_service_id: rate.carrier_service_id
+        };
+        if (shippingLabelEl && method.name) shippingLabelEl.textContent = 'Shipping (' + method.name + ')';
+        setRow(shippingEl, price === 0 ? 'Free' : formatSummaryMoney(price, currency), false);
+        return fetch('/cart.js').then(function(res) { return res.json(); });
+      })
+      .then(function(cart) {
+        return fetch('https://image-first-portal.netlify.app/.netlify/functions/calculate-draft-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            cart: { items: (cart.items || []).map(function(item) { return { variant_id: item.variant_id, quantity: item.quantity }; }) },
+            shipping: {
+              first_name: loc.firstName || '',
+              last_name: loc.lastName || '',
+              company: loc.company || '',
+              address: loc.address || '',
+              address2: loc.address2 || '',
+              city: loc.city || '',
+              province: loc.state || '',
+              zip: loc.zip || '',
+              country: country,
+              phone: loc.phone || '',
+              email: {{ customer.email | default: '' | json }}
+            },
+            selected_shipping_method: method
+          })
+        });
+      })
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        if (!data || !data.success) throw new Error((data && data.message) || 'Calculation failed');
+        var shipping = Number(data.shipping);
+        var tax = Number(data.tax);
+        if (!isFinite(shipping)) shipping = method.price;
+        if (!isFinite(tax)) throw new Error('No tax in calculation');
+        setRow(shippingEl, shipping === 0 ? 'Free' : formatSummaryMoney(shipping, currency), false);
+        setRow(taxEl, formatSummaryMoney(tax, currency), false);
+        if (totalEl) totalEl.textContent = formatSummaryMoney(cartTotal + shipping + tax, currency) + ' ' + currency;
+      })
+      .catch(function(err) {
+        // Shipping may already be shown; without tax, keep the total at the cart total.
+        console.error('Cart summary: could not estimate shipping/tax', err);
+        if (!method) { fallback(); return; }
+        setRow(taxEl, 'Calculated at next step', true);
+        if (totalEl) totalEl.textContent = formatSummaryMoney(cartTotal + method.price, currency) + ' ' + currency;
+      });
+  }
 
   // Target Hospitality: the PO Number must be typed in the cart before Pay Later.
   // Pay Now / express checkout don't need one. Returns true when the order may proceed.
-  // TH POs are always US + 7 characters + P. The shopper types only the middle 7
-  // into #cart-po-middle; the hidden #cart-po-number carries the full PO.
+  // TH POs are always US + 7 letters/digits + P (e.g. US1234567P). The shopper types
+  // the whole PO into an open field with no format hint; a wrong value only gets a
+  // generic "Invalid PO Number." error.
   var TARGET_PO_PATTERN = /^US[A-Z0-9]{7}P$/;
+
+  // Returns '' when valid, otherwise the error message to show.
+  function targetPOError(value) {
+    var v = value.trim();
+    if (v === '') return 'Please enter a PO Number to use Pay Later.';
+    if (!TARGET_PO_PATTERN.test(v.toUpperCase())) return 'Invalid PO Number.';
+    return '';
+  }
+
+  function showTargetPOError(poField, message) {
+    var err = document.getElementById('cart-po-number-error');
+    if (err) {
+      err.textContent = message || '';
+      err.hidden = !message;
+    }
+    poField.classList.toggle('cart-attributes__input--invalid', !!message);
+    poField.setAttribute('aria-invalid', message ? 'true' : 'false');
+  }
 
   function requireTargetPO() {
     if (!isTargetCustomer) return true;
     var poField = document.getElementById('cart-po-number');
-    var middleField = document.getElementById('cart-po-middle');
-    if (!poField || !middleField) return true;
-    var ok = TARGET_PO_PATTERN.test(poField.value);
-    var err = document.getElementById('cart-po-number-error');
-    if (err) err.hidden = ok;
-    middleField.classList.toggle('cart-attributes__input--invalid', !ok);
-    middleField.setAttribute('aria-invalid', ok ? 'false' : 'true');
-    if (!ok) {
-      if (middleField.scrollIntoView) middleField.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      middleField.focus({ preventScroll: true });
+    if (!poField) return true;
+    var message = targetPOError(poField.value);
+    if (!message) poField.value = poField.value.trim().toUpperCase();
+    showTargetPOError(poField, message);
+    if (message) {
+      if (poField.scrollIntoView) poField.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      poField.focus({ preventScroll: true });
     }
-    return ok;
+    return !message;
   }
 
   (function initTargetPO() {
     if (!isTargetCustomer) return;
     var poField = document.getElementById('cart-po-number');
-    var middleField = document.getElementById('cart-po-middle');
-    if (!poField || !middleField) return;
-
-    // Keep the middle to 7 uppercase letters/digits (a pasted full "US1234567P"
-    // is unwrapped), and the hidden full PO in step: blank until all 7 are in.
-    function syncTargetPO() {
-      var raw = middleField.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-      if (raw.length === 10 && TARGET_PO_PATTERN.test(raw)) raw = raw.slice(2, 9);
-      raw = raw.slice(0, 7);
-      if (middleField.value !== raw) middleField.value = raw;
-      var full = raw.length === 7 ? 'US' + raw + 'P' : '';
-      var changed = poField.value !== full;
-      poField.value = full;
-      return changed;
-    }
-
-    middleField.addEventListener('input', function () {
-      if (syncTargetPO()) {
-        // Reuse the existing debounced cart-attribute save bound to #cart-po-number.
-        poField.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-      if (TARGET_PO_PATTERN.test(poField.value)) {
-        var err = document.getElementById('cart-po-number-error');
-        if (err) err.hidden = true;
-        middleField.classList.remove('cart-attributes__input--invalid');
-        middleField.setAttribute('aria-invalid', 'false');
-      }
+    if (!poField) return;
+    // Clear the error once the typed value is valid.
+    poField.addEventListener('input', function () {
+      if (!targetPOError(poField.value)) showTargetPOError(poField, '');
+    });
+    // Check the format when the field is left; an empty field isn't flagged until Pay Later.
+    poField.addEventListener('blur', function () {
+      if (poField.value.trim() === '') { showTargetPOError(poField, ''); return; }
+      showTargetPOError(poField, targetPOError(poField.value));
     });
     // Save the PO as soon as the field is left (the input handler debounces 1s).
-    middleField.addEventListener('change', function () {
-      syncTargetPO();
+    // Only a valid PO is kept on the cart, so a wrong one can't ride along on a
+    // Pay Now order; the typed text stays in the field for the shopper to fix.
+    poField.addEventListener('change', function () {
+      var valid = !targetPOError(poField.value);
+      if (valid) poField.value = poField.value.trim().toUpperCase();
       if (typeof window.updateCartAttribute === 'function') {
-        window.updateCartAttribute('attributes[PO Number]', poField.value);
+        window.updateCartAttribute('attributes[PO Number]', valid ? poField.value : '');
       }
     });
-
-    // Normalize whatever was on the cart when the page loaded. A PO saved earlier in
-    // another format (e.g. before this format was required) is dropped from the cart
-    // too, so it can't ride along on an order. Posted directly: window.updateCartAttribute
-    // may not be defined yet.
-    syncTargetPO();
-    var savedPO = {{ cart.attributes['PO Number'] | default: '' | json }};
-    if (savedPO && savedPO !== poField.value) {
-      var fd = new FormData();
-      fd.append('attributes[PO Number]', poField.value);
-      fetch('/cart/update.js', { method: 'POST', body: fd })
-        .catch(function (e) { console.error('Error normalizing PO Number:', e); });
-    }
   })();
 
   // ===== Request Date (all customers, optional) =====
@@ -2850,8 +2917,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 document.getElementById('cart-special-instructions').value = '';
                 var poField = document.getElementById('cart-po-number');
                 if (poField) poField.value = '';
-                var poMiddleField = document.getElementById('cart-po-middle');
-                if (poMiddleField) poMiddleField.value = '';
                 var requestDateField = document.getElementById('cart-request-date');
                 if (requestDateField) requestDateField.value = '';
                 var projectNumField = document.getElementById('cart-project-number');
@@ -3003,15 +3068,24 @@ document.addEventListener('DOMContentLoaded', function() {
       });
   }
 
-  function displayShippingRates(rates) {
-    shippingOptionsContainer.innerHTML = '';
-
-    // Filter rates for Limit customers - only show UPS Ground (except BLS bulk order and Akima company customers who see all options)
+  // Rates this customer may choose from. Limit customers only get UPS Ground (except BLS
+  // bulk order and Akima company customers, who see all options). Shared by the Pay Later
+  // modal and the Target Hospitality cart estimate so both default to the same rate.
+  function filterRatesForCustomer(rates) {
     if (isLimitedCustomer && !isBulkOrderCustomer && !isAkimaCompanyCustomer) {
-      rates = rates.filter(function(rate) {
+      return rates.filter(function(rate) {
         var rateName = (rate.name || rate.presentment_name || '').toLowerCase();
         return rateName.includes('ups') && rateName.includes('ground');
       });
+    }
+    return rates;
+  }
+
+  function displayShippingRates(rates) {
+    shippingOptionsContainer.innerHTML = '';
+
+    if (isLimitedCustomer && !isBulkOrderCustomer && !isAkimaCompanyCustomer) {
+      rates = filterRatesForCustomer(rates);
 
       // If no UPS Ground found, show message
       if (rates.length === 0) {
