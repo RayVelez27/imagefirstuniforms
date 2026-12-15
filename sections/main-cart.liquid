@@ -551,9 +551,31 @@
 
             {%- assign items_requiring_shipping = cart.items | where: 'requires_shipping' -%}
 
+            {%- comment -%}
+              Target Hospitality cart pinned to a location: the shipping address is known (the
+              location), so the cart shows a shipping method selector instead of the shipping
+              estimator, and the order summary shows real shipping + tax.
+            {%- endcomment -%}
+            {%- assign th_cart_estimate = false -%}
+            {%- if has_target_tag and cart.attributes['Location'] != blank and cart.requires_shipping and cart.taxes_included == false -%}
+              {%- assign th_cart_estimate = true -%}
+            {%- endif -%}
+
             {%- comment -%}Cart Attributes: Special Instructions and PO Number{%- endcomment -%}
             <div class="cart-attributes">
               <div class="cart-attributes__fields">
+                {%- if th_cart_estimate -%}
+                <div class="cart-attributes__field cart-shipping" id="cart-shipping-method">
+                  <span class="cart-attributes__label" id="cart-shipping-label">Shipping Method</span>
+                  <div class="cart-shipping__address" id="cart-shipping-address" hidden></div>
+                  <div class="shipping-rates-container cart-shipping__rates" role="radiogroup" aria-labelledby="cart-shipping-label">
+                    <div class="shipping-options-list" id="cart-shipping-options">
+                      <div class="cart-shipping__loading">Loading shipping options…</div>
+                    </div>
+                  </div>
+                  <div class="shipping-message" id="cart-shipping-message" hidden></div>
+                </div>
+                {%- endif -%}
                 <div class="cart-attributes__field">
                   <label class="cart-attributes__label" for="cart-special-instructions">
                     Special Instructions
@@ -872,7 +894,7 @@
             </script>
 
             {%- comment -%}Hide shipping estimator for Limit customers{%- endcomment -%}
-            {%- if section.settings.show_shipping_estimator and items_requiring_shipping.size > 0 and is_limited_customer == false -%}
+            {%- if section.settings.show_shipping_estimator and items_requiring_shipping.size > 0 and is_limited_customer == false and th_cart_estimate == false -%}
               <div class="shipping-estimator">
                 <button type="button" is="toggle-button" class="shipping-estimator__toggle-button collapsible-toggle heading heading--small" aria-controls="shipping-estimator" aria-expanded="false">
                   {{- 'cart.shipping_estimator.estimate_shipping' | t -}}
@@ -932,10 +954,6 @@
                         address is already known (the location), so shipping and tax are calculated
                         on the cart (updateCartSummaryEstimate in the script below) and fill these rows.
                       {%- endcomment -%}
-                      {%- assign th_cart_estimate = false -%}
-                      {%- if has_target_tag and cart.attributes['Location'] != blank and cart.requires_shipping and cart.taxes_included == false -%}
-                        {%- assign th_cart_estimate = true -%}
-                      {%- endif -%}
                       <div class="cart__recap-block cart__summary" {{ block.shopify_attributes }}{% if th_cart_estimate %} data-th-estimate{% endif %}>
                         <dl class="cart__summary-list">
                           <div class="cart__summary-row">
@@ -1638,6 +1656,27 @@
   color: #6c757d;
   cursor: not-allowed;
 }
+.cart-shipping__address {
+  font-size: 0.8125rem;
+  color: #666;
+  margin-bottom: 0.5rem;
+}
+.cart-shipping__rates {
+  margin-top: 0.25rem;
+}
+.cart-shipping__loading {
+  padding: 1rem;
+  font-size: 0.875rem;
+  color: #666;
+}
+.cart-shipping .shipping-option-right {
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2em;
+  text-align: right;
+}
 .shipping-rates-container {
   margin-top: 1rem;
   border: 1px solid #e0e0e0;
@@ -2236,52 +2275,90 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // Resolve any pinned location collection and apply its card-payment rule, then
   // show shipping + tax on the cart for that location (Target Hospitality).
-  initPinnedLocation().then(updateCartSummaryEstimate);
+  initPinnedLocation().then(initCartShipping);
 
-  // ===== Cart order summary: shipping + tax for a pinned location (Target Hospitality) =====
+  // ===== Cart shipping method + order summary for a pinned location (Target Hospitality) =====
   // A TH cart is siloed to one location, so the shipping address is known before
-  // Pay Now / Pay Later. Shipping is the rate Pay Later would pick by default (first
-  // rate after the customer's filter); tax comes from calculate-draft-order, the same
-  // calculation the Pay Later summary uses. The page reloads on every cart change, so
-  // this runs once per load. On any failure the rows fall back to "Calculated at next step".
-  function updateCartSummaryEstimate() {
+  // Pay Now / Pay Later. The cart loads the rates for that address (same filter as the
+  // Pay Later modal), preselects one so shipping can be calculated right away, and lets
+  // the shopper change it above Special Instructions. Tax comes from calculate-draft-order,
+  // the same calculation the Pay Later summary uses. The choice is kept for this browser
+  // session (the cart page reloads on every change) and carried into the Pay Later modal.
+  // On any failure the summary rows fall back to "Calculated at next step".
+  var cartShippingRates = [];
+  var cartShippingMethod = null;
+  var cartEstimateRequestId = 0;
+  var CART_SHIPPING_KEY = 'thCartShippingMethod:' + (pinnedLocationHandle || '');
+
+  function rateToMethod(rate) {
+    var price = parseFloat(rate.price) || 0;
+    return {
+      name: rate.name || rate.presentment_name,
+      price: price,
+      formatted_price: '$' + price.toFixed(2),
+      code: rate.code,
+      source: rate.source,
+      delivery_date: rate.delivery_date,
+      carrier_service_id: rate.carrier_service_id
+    };
+  }
+
+  function rateDeliveryText(rate) {
+    if (rate.delivery_date) {
+      return 'Delivery: ' + new Date(rate.delivery_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+    if (rate.delivery_days && rate.delivery_days.length > 0) {
+      var days = rate.delivery_days[0];
+      return days + ' business day' + (days > 1 ? 's' : '');
+    }
+    return getDeliveryEstimate(rate.name || rate.presentment_name || '');
+  }
+
+  function cartLocationCountry(loc) {
+    var cc = String(loc.country || 'US').toUpperCase();
+    return cc === 'CA' ? 'Canada' : (cc === 'US' || cc === 'USA') ? 'United States' : (loc.country || 'United States');
+  }
+
+  function setCartSummaryRow(el, text, pending) {
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle('cart__summary-pending', !!pending);
+  }
+
+  function cartShippingNotice(text, type) {
+    var msg = document.getElementById('cart-shipping-message');
+    if (!msg) return;
+    msg.textContent = text || '';
+    msg.className = 'shipping-message ' + (type || '');
+    msg.hidden = !text;
+  }
+
+  function initCartShipping() {
     var summary = document.querySelector('.cart__summary[data-th-estimate]');
-    if (!summary) return;
-
-    var shippingEl = document.getElementById('cart-summary-shipping');
-    var shippingLabelEl = document.getElementById('cart-summary-shipping-label');
-    var taxEl = document.getElementById('cart-summary-tax');
-    var totalEl = document.getElementById('cart-summary-total');
-    var cartTotal = {{ cart.total_price | json }} / 100;
-    var currency = {{ cart.currency.iso_code | json }};
-
-    function setRow(el, text, pending) {
-      if (!el) return;
-      el.textContent = text;
-      el.classList.toggle('cart__summary-pending', !!pending);
-    }
-    function fallback(err) {
-      if (err) console.error('Cart summary: could not estimate shipping/tax', err);
-      setRow(shippingEl, 'Calculated at next step', true);
-      setRow(taxEl, 'Calculated at next step', true);
-    }
+    var list = document.getElementById('cart-shipping-options');
+    if (!summary && !list) return;
 
     var loc = pinnedLocation;
-    if (!loc || !loc.zip) { fallback(); return; }
+    if (!loc || !loc.zip) {
+      cartShippingFailed('Shipping options could not be loaded. Shipping is calculated at the next step.');
+      return;
+    }
 
-    var cc = String(loc.country || 'US').toUpperCase();
-    var country = cc === 'CA' ? 'Canada' : (cc === 'US' || cc === 'USA') ? 'United States' : (loc.country || 'United States');
-    var zip = String(loc.zip).split('-')[0];
+    var addressEl = document.getElementById('cart-shipping-address');
+    if (addressEl) {
+      var parts = [loc.address, loc.city, [loc.state, loc.zip].filter(Boolean).join(' ')].filter(Boolean);
+      addressEl.textContent = 'Shipping to ' + parts.join(', ');
+      addressEl.hidden = false;
+    }
 
     var params = [
-      'shipping_address[zip]=' + encodeURIComponent(zip),
-      'shipping_address[country]=' + encodeURIComponent(country)
+      'shipping_address[zip]=' + encodeURIComponent(String(loc.zip).split('-')[0]),
+      'shipping_address[country]=' + encodeURIComponent(cartLocationCountry(loc))
     ];
     if (loc.state) params.push('shipping_address[province]=' + encodeURIComponent(loc.state));
     if (loc.city) params.push('shipping_address[city]=' + encodeURIComponent(loc.city));
     if (loc.address) params.push('shipping_address[address1]=' + encodeURIComponent(loc.address));
 
-    var method = null;
     fetch('/cart/shipping_rates.json?' + params.join('&'))
       .then(function(res) {
         if (!res.ok) throw new Error('Shipping rates HTTP ' + res.status);
@@ -2290,21 +2367,101 @@ document.addEventListener('DOMContentLoaded', function() {
       .then(function(data) {
         var rates = filterRatesForCustomer(data.shipping_rates || data.rates || []);
         if (!rates.length) throw new Error('No shipping rates for the location');
-        var rate = rates[0];
-        var price = parseFloat(rate.price) || 0;
-        method = {
-          name: rate.name || rate.presentment_name,
-          price: price,
-          formatted_price: '$' + price.toFixed(2),
-          code: rate.code,
-          source: rate.source,
-          delivery_date: rate.delivery_date,
-          carrier_service_id: rate.carrier_service_id
-        };
-        if (shippingLabelEl && method.name) shippingLabelEl.textContent = 'Shipping (' + method.name + ')';
-        setRow(shippingEl, price === 0 ? 'Free' : formatSummaryMoney(price, currency), false);
-        return fetch('/cart.js').then(function(res) { return res.json(); });
+        cartShippingRates = rates;
+        // Preselect the shopper's earlier choice this session, otherwise the first rate
+        // (the same default the Pay Later modal uses).
+        var savedName = null;
+        try { savedName = sessionStorage.getItem(CART_SHIPPING_KEY); } catch (e) {}
+        var index = 0;
+        rates.forEach(function(r, i) { if (savedName && (r.name || r.presentment_name) === savedName) index = i; });
+        renderCartShippingOptions(index);
+        chooseCartShipping(index);
       })
+      .catch(function(err) {
+        console.error('Cart shipping: could not load rates', err);
+        cartShippingFailed('Shipping options could not be loaded. Shipping is calculated at the next step.');
+      });
+  }
+
+  function cartShippingFailed(message) {
+    var list = document.getElementById('cart-shipping-options');
+    if (list) list.innerHTML = '';
+    var container = list ? list.closest('.shipping-rates-container') : null;
+    if (container) container.hidden = true;
+    cartShippingNotice(message, 'error');
+    setCartSummaryRow(document.getElementById('cart-summary-shipping'), 'Calculated at next step', true);
+    setCartSummaryRow(document.getElementById('cart-summary-tax'), 'Calculated at next step', true);
+  }
+
+  function renderCartShippingOptions(selectedIndex) {
+    var list = document.getElementById('cart-shipping-options');
+    if (!list) return;
+    list.innerHTML = '';
+    cartShippingRates.forEach(function(rate, i) {
+      var option = document.createElement('label');
+      option.className = 'shipping-option' + (i === selectedIndex ? ' selected' : '');
+
+      var radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = 'cart_shipping_method';
+      radio.value = String(i);
+      radio.checked = i === selectedIndex;
+      radio.addEventListener('change', function() { if (radio.checked) chooseCartShipping(i); });
+
+      var name = document.createElement('div');
+      name.className = 'shipping-option-name';
+      name.textContent = rate.name || rate.presentment_name;
+
+      var right = document.createElement('div');
+      right.className = 'shipping-option-right';
+      var price = document.createElement('div');
+      price.className = 'shipping-option-price';
+      var amount = parseFloat(rate.price) || 0;
+      price.textContent = amount === 0 ? 'Free' : '$' + amount.toFixed(2);
+      var delivery = document.createElement('div');
+      delivery.className = 'shipping-option-delivery';
+      delivery.textContent = rateDeliveryText(rate);
+      right.appendChild(price);
+      right.appendChild(delivery);
+
+      option.appendChild(radio);
+      option.appendChild(name);
+      option.appendChild(right);
+      list.appendChild(option);
+    });
+  }
+
+  function chooseCartShipping(index) {
+    var rate = cartShippingRates[index];
+    if (!rate) return;
+    cartShippingMethod = rateToMethod(rate);
+    try { sessionStorage.setItem(CART_SHIPPING_KEY, cartShippingMethod.name); } catch (e) {}
+    document.querySelectorAll('#cart-shipping-options .shipping-option').forEach(function(opt, i) {
+      opt.classList.toggle('selected', i === index);
+    });
+    updateCartSummaryEstimate();
+  }
+
+  // Shipping = the chosen rate; tax from calculate-draft-order; total = cart total + both.
+  function updateCartSummaryEstimate() {
+    if (!document.querySelector('.cart__summary[data-th-estimate]') || !cartShippingMethod) return;
+    var requestId = ++cartEstimateRequestId;
+    var method = cartShippingMethod;
+    var loc = pinnedLocation;
+    var shippingEl = document.getElementById('cart-summary-shipping');
+    var shippingLabelEl = document.getElementById('cart-summary-shipping-label');
+    var taxEl = document.getElementById('cart-summary-tax');
+    var totalEl = document.getElementById('cart-summary-total');
+    var cartTotal = {{ cart.total_price | json }} / 100;
+    var currency = {{ cart.currency.iso_code | json }};
+
+    if (shippingLabelEl) shippingLabelEl.textContent = method.name ? 'Shipping (' + method.name + ')' : 'Shipping';
+    setCartSummaryRow(shippingEl, method.price === 0 ? 'Free' : formatSummaryMoney(method.price, currency), false);
+    setCartSummaryRow(taxEl, 'Calculating…', true);
+    if (totalEl) totalEl.textContent = formatSummaryMoney(cartTotal + method.price, currency) + ' ' + currency;
+
+    fetch('/cart.js')
+      .then(function(res) { return res.json(); })
       .then(function(cart) {
         return fetch('https://image-first-portal.netlify.app/.netlify/functions/calculate-draft-order', {
           method: 'POST',
@@ -2320,7 +2477,7 @@ document.addEventListener('DOMContentLoaded', function() {
               city: loc.city || '',
               province: loc.state || '',
               zip: loc.zip || '',
-              country: country,
+              country: cartLocationCountry(loc),
               phone: loc.phone || '',
               email: {{ customer.email | default: '' | json }}
             },
@@ -2330,22 +2487,34 @@ document.addEventListener('DOMContentLoaded', function() {
       })
       .then(function(res) { return res.json(); })
       .then(function(data) {
+        if (requestId !== cartEstimateRequestId) return; // a newer choice is in flight
         if (!data || !data.success) throw new Error((data && data.message) || 'Calculation failed');
         var shipping = Number(data.shipping);
         var tax = Number(data.tax);
         if (!isFinite(shipping)) shipping = method.price;
         if (!isFinite(tax)) throw new Error('No tax in calculation');
-        setRow(shippingEl, shipping === 0 ? 'Free' : formatSummaryMoney(shipping, currency), false);
-        setRow(taxEl, formatSummaryMoney(tax, currency), false);
+        setCartSummaryRow(shippingEl, shipping === 0 ? 'Free' : formatSummaryMoney(shipping, currency), false);
+        setCartSummaryRow(taxEl, formatSummaryMoney(tax, currency), false);
         if (totalEl) totalEl.textContent = formatSummaryMoney(cartTotal + shipping + tax, currency) + ' ' + currency;
       })
       .catch(function(err) {
-        // Shipping may already be shown; without tax, keep the total at the cart total.
-        console.error('Cart summary: could not estimate shipping/tax', err);
-        if (!method) { fallback(); return; }
-        setRow(taxEl, 'Calculated at next step', true);
-        if (totalEl) totalEl.textContent = formatSummaryMoney(cartTotal + method.price, currency) + ' ' + currency;
+        if (requestId !== cartEstimateRequestId) return;
+        // Shipping is still shown; without tax, the total stays cart total + shipping.
+        console.error('Cart summary: could not estimate tax', err);
+        setCartSummaryRow(taxEl, 'Calculated at next step', true);
       });
+  }
+
+  // Pay Later modal: reuse the cart's rates and selection instead of asking to calculate again.
+  function applyCartShippingToPayLater() {
+    if (!cartShippingRates.length || !cartShippingMethod || !shippingOptionsContainer) return;
+    displayShippingRates(cartShippingRates);
+    var options = shippingOptionsContainer.querySelectorAll('.shipping-option');
+    cartShippingRates.forEach(function(rate, i) {
+      if ((rate.name || rate.presentment_name) === cartShippingMethod.name && options[i]) {
+        selectShippingOption(options[i], rate);
+      }
+    });
   }
 
   // Target Hospitality: the PO Number must be typed in the cart before Pay Later.
@@ -2542,6 +2711,8 @@ document.addEventListener('DOMContentLoaded', function() {
       populateLimitedCustomerBillingAddress();
       // Auto-populate + lock shipping to the pinned location collection (Target Hospitality)
       populatePinnedLocationShipping();
+      // Target Hospitality: show the rates already loaded in the cart, with the cart's choice selected.
+      applyCartShippingToPayLater();
     });
   }
 
