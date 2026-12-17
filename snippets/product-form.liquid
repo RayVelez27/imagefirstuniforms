@@ -18,6 +18,19 @@
   {%- endif -%}
 {%- endfor -%}
 
+{%- comment -%}
+  Merch shirts (tag "merch-shirt"): the logo + placement customizer (snippets/merch-customizer.liquid)
+  replaces bulk order and quick buy, which would add the shirt without a logo.
+{%- endcomment -%}
+{%- assign is_merch_shirt = false -%}
+{%- for tag in product.tags -%}
+  {%- assign tag_lower = tag | downcase | strip -%}
+  {%- if tag_lower == 'merch-shirt' -%}
+    {%- assign is_merch_shirt = true -%}
+    {%- break -%}
+  {%- endif -%}
+{%- endfor -%}
+
 {%- comment -%}Check if customer has Limit tag - hide Bulk Order option{%- endcomment -%}
 {%- assign is_limited_customer = false -%}
 {%- assign is_bulk_order_customer = false -%}
@@ -89,7 +102,7 @@
 <div class="product-form" data-limit-groups="{{ product_limit_groups | escape }}" data-product-title="{{ product.title | escape }}"{% if apply_add_to_cart_limits %} data-limited-customer="true"{% endif %}>
   {%- comment -%}Order Mode Toggle - Hidden for Limit customers (they can only use Regular Order){%- endcomment -%}
   {%- unless product.has_only_default_variant -%}
-    {%- unless is_limited_customer -%}
+    {%- unless is_limited_customer or is_merch_shirt -%}
     <div class="product-form__order-mode-toggle" data-order-mode-toggle>
       <div class="order-mode-toggle">
         <button type="button" class="order-mode-toggle__option order-mode-toggle__option--active" data-mode="regular">
@@ -207,7 +220,9 @@
   {%- endunless -%}
 
   {%- comment -%}Bulk variant selector - hidden by default{%- endcomment -%}
-  {%- render 'bulk-variant-selector', product: product, product_form_id: product_form_id -%}
+  {%- unless is_merch_shirt -%}
+    {%- render 'bulk-variant-selector', product: product, product_form_id: product_form_id -%}
+  {%- endunless -%}
 
   {%- for block in section.blocks -%}
     {%- case block.type -%}
@@ -782,7 +797,18 @@
       ----------------------------------------------------------------------------------------------------------------
       {%- endcomment -%}
       {%- when 'buy_buttons' -%}
-        {%- if request.page_type != 'password' -%}
+        {%- if is_merch_shirt and context == 'quick-buy' -%}
+          {%- comment -%}Merch shirts are customized on the product page, not in quick buy.{%- endcomment -%}
+          <div data-block-type="buy-buttons" data-block-id="{{ block.id }}" class="product-form__buy-buttons" {{ block.shopify_attributes }}>
+            {%- form 'product', product, is: 'product-form', id: product_form_id -%}
+              <input type="hidden" disabled name="id" value="{{ product.selected_or_first_available_variant.id }}">
+            {%- endform -%}
+            <a href="{{ product.url }}" class="button button--primary button--full">Choose logo &amp; placement</a>
+          </div>
+        {%- elsif request.page_type != 'password' -%}
+          {%- if is_merch_shirt -%}
+            {%- render 'merch-customizer', product: product, product_form_id: product_form_id, color_label_list: color_label_list -%}
+          {%- endif -%}
           {%- assign recipient_feature_active = false -%}
 
           {%- if product.gift_card? and block.settings.show_gift_card_recipient -%}
@@ -1461,6 +1487,17 @@
               if (!variantId) {
                 console.error('Could not find variant ID');
                 alert('Please select a product variant before adding to cart.');
+                if (addButton) {
+                  addButton.disabled = false;
+                  addButton.textContent = originalButtonText;
+                }
+                form.dataset.processing = 'false';
+                return;
+              }
+
+              // Merch shirts: never add without the logo + placement properties.
+              if (productForm.querySelector('merch-customizer') && !formData.get('properties[Logo]')) {
+                alert('Please choose a logo and placement before adding to cart.');
                 if (addButton) {
                   addButton.disabled = false;
                   addButton.textContent = originalButtonText;

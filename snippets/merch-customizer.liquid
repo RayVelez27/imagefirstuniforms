@@ -1,0 +1,412 @@
+{%- comment -%}
+  Merch customizer (products tagged "merch-shirt")
+  ------------------------------------------------
+  The shopper picks a logo and a placement. The choices go on the cart line as line item
+  properties (never as variants), so colour and size stay real variants with inventory.
+
+  Rendered by snippets/product-form.liquid just above the buy buttons. Parameters:
+  - product, product_form_id
+  - color_label_list: option names that mean "colour" (from product-form)
+
+  Properties added to the line (keys starting with "_" are hidden from the shopper and
+  shown to staff in Shopify admin; main-cart.liquid already skips them):
+    Logo, Placement, Customization, _logo_id, _placement_id, _spec, _proof_url
+  _proof_url reopens this product with the same variant, logo and placement selected
+  (?merch_logo=…&merch_placement=…), so staff can see exactly what was ordered.
+
+  The add-to-cart handler in product-form.liquid posts JSON to /cart/add.js, so a preview
+  image file can't be attached; the proof link stands in for it.
+
+  Logos are theme assets (assets/merch-logo-*.png, transparent PNGs). Placements are in SVG
+  units of the drawn tee below (viewBox 400 x 420); "in" is the real print/stitch width.
+{%- endcomment -%}
+
+{%- liquid
+  assign color_option_index = -1
+  for option in product.options_with_values
+    assign option_downcase = option.name | downcase
+    if color_label_list contains option_downcase
+      assign color_option_index = forloop.index0
+      break
+    endif
+  endfor
+  assign swatch_config = settings.color_swatch_config | newline_to_br | split: '<br />'
+-%}
+
+<merch-customizer class="merch-customizer" data-form-id="{{ product_form_id }}">
+  <script type="application/json" data-merch-config>
+    {
+      "productTitle": {{ product.title | json }},
+      "productUrl": {{ shop.url | append: product.url | json }},
+      "colorOptionIndex": {{ color_option_index }},
+      "colors": {
+        {%- if color_option_index >= 0 -%}
+          {%- assign color_option = product.options_with_values[color_option_index] -%}
+          {%- for value in color_option.values -%}
+            {%- assign hex = '' -%}
+            {%- if value.swatch.color != blank -%}
+              {%- assign hex = value.swatch.color -%}
+            {%- else -%}
+              {%- assign value_downcase = value | downcase | strip -%}
+              {%- for item in swatch_config -%}
+                {%- assign parts = item | split: ':' -%}
+                {%- assign item_name = parts.first | downcase | strip -%}
+                {%- if item_name == value_downcase -%}
+                  {%- assign item_value = parts.last | strip -%}
+                  {%- if item_value contains 'split(' -%}
+                    {%- assign hex = item_value | remove: 'split(' | remove: ')' | split: ',' | first | strip -%}
+                  {%- elsif item_value contains '#' -%}
+                    {%- assign hex = item_value -%}
+                  {%- endif -%}
+                  {%- break -%}
+                {%- endif -%}
+              {%- endfor -%}
+            {%- endif -%}
+            {{ value | json }}: {{ hex | json }}{% unless forloop.last %},{% endunless %}
+          {%- endfor -%}
+        {%- endif -%}
+      },
+      "logos": [
+        { "id": "target-hospitality", "name": "Target Hospitality", "src": {{ 'merch-logo-target-hospitality.png' | asset_url | json }}, "w": 899, "h": 213, "ink": "dark" },
+        { "id": "target-icon", "name": "Target Hospitality icon", "src": {{ 'merch-logo-target-icon.png' | asset_url | json }}, "w": 217, "h": 213, "ink": "mid", "icon": true },
+        { "id": "hyperscale-navy", "name": "Target Hyper/Scale (navy)", "src": {{ 'merch-logo-hyperscale-navy.png' | asset_url | json }}, "w": 1200, "h": 270, "ink": "dark", "pair": "hyperscale-white" },
+        { "id": "hyperscale-white", "name": "Target Hyper/Scale (white)", "src": {{ 'merch-logo-hyperscale-white.png' | asset_url | json }}, "w": 1200, "h": 269, "ink": "light", "pair": "hyperscale-navy" }
+      ],
+      "placements": [
+        { "id": "left_chest",   "label": "Left chest",   "view": "front", "x": 258, "y": 150, "w": 62,  "in": 3.5, "method": "Embroidery" },
+        { "id": "right_chest",  "label": "Right chest",  "view": "front", "x": 142, "y": 150, "w": 62,  "in": 3.5, "method": "Embroidery" },
+        { "id": "center_front", "label": "Center front", "view": "front", "x": 200, "y": 205, "w": 150, "in": 10,  "method": "Screen print" },
+        { "id": "left_sleeve",  "label": "Left sleeve",  "view": "front", "x": 330, "y": 110, "w": 36,  "in": 3,   "method": "Embroidery", "rot": 28 },
+        { "id": "back_neck",    "label": "Back neck",    "view": "back",  "x": 200, "y": 78,  "w": 60,  "in": 3,   "method": "Screen print" },
+        { "id": "full_back",    "label": "Full back",    "view": "back",  "x": 200, "y": 200, "w": 170, "in": 11,  "method": "Screen print" }
+      ]
+    }
+  </script>
+
+  <div class="merch-customizer__head">
+    <span class="heading heading--small">Customize</span>
+    <span class="merch-customizer__included">Included in price</span>
+  </div>
+
+  <div class="merch-customizer__body">
+    <div class="merch-customizer__stage">
+      <span class="merch-customizer__view" data-merch-view-label>Front</span>
+      <svg viewBox="0 0 400 420" role="img" aria-label="Logo preview" data-merch-stage></svg>
+      <div class="merch-customizer__views" role="group" aria-label="Preview side">
+        <button type="button" class="merch-customizer__view-btn" data-merch-view="front" aria-pressed="true">Front</button>
+        <button type="button" class="merch-customizer__view-btn" data-merch-view="back" aria-pressed="false">Back</button>
+      </div>
+    </div>
+
+    <div class="merch-customizer__option">
+      <div class="product-form__option-info">
+        <span class="merch-customizer__step">1</span>
+        <span class="heading heading--small">Logo:</span>
+        <span class="product-form__option-value" data-merch-logo-value></span>
+      </div>
+      <div class="merch-customizer__logos" role="group" aria-label="Logo" data-merch-logos></div>
+    </div>
+
+    <div class="merch-customizer__option">
+      <div class="product-form__option-info">
+        <span class="merch-customizer__step">2</span>
+        <span class="heading heading--small">Placement:</span>
+        <span class="product-form__option-value" data-merch-placement-value></span>
+      </div>
+      <div class="block-swatch-list merch-customizer__placements" role="group" aria-label="Placement" data-merch-placements></div>
+    </div>
+
+    <div class="merch-customizer__notice" role="status" data-merch-notice hidden>
+      <span data-merch-notice-text></span>
+      <button type="button" class="merch-customizer__notice-btn" data-merch-notice-fix></button>
+    </div>
+
+    <p class="merch-customizer__note">Preview is approximate; final size and thread colour follow our decoration standards.</p>
+  </div>
+
+  {%- for key in 'Logo,Placement,Customization,_logo_id,_placement_id,_spec,_proof_url' | split: ',' -%}
+    <input type="hidden" form="{{ product_form_id }}" name="properties[{{ key }}]" data-merch-prop="{{ key }}" value="">
+  {%- endfor -%}
+</merch-customizer>
+
+<style>
+  .merch-customizer {
+    display: block;
+    border: 1px solid rgb(var(--border-color));
+    margin-bottom: 24px;
+  }
+  .product-form--bulk-mode .merch-customizer { display: none; }
+  .merch-customizer__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 20px;
+    background: rgb(var(--secondary-background));
+    border-bottom: 1px solid rgb(var(--border-color));
+  }
+  .merch-customizer__included { font-size: 0.8125rem; color: rgba(var(--text-color), .65); }
+  .merch-customizer__body { padding: 20px; }
+  .merch-customizer__stage {
+    position: relative;
+    background: rgb(var(--secondary-background));
+    margin-bottom: 20px;
+  }
+  .merch-customizer__stage svg { display: block; width: 100%; max-width: 380px; height: auto; margin: 0 auto; }
+  .merch-customizer__view {
+    position: absolute; top: 10px; left: 10px;
+    background: rgb(var(--background));
+    font: 600 11px var(--heading-font-family); letter-spacing: 1px; text-transform: uppercase;
+    padding: 4px 8px;
+  }
+  .merch-customizer__views { position: absolute; bottom: 10px; right: 10px; display: flex; gap: 4px; }
+  .merch-customizer__view-btn {
+    background: rgb(var(--background)); border: 1px solid rgb(var(--border-color)); cursor: pointer;
+    font: 600 11px var(--heading-font-family); letter-spacing: 1px; text-transform: uppercase;
+    padding: 6px 10px; color: rgb(var(--text-color));
+  }
+  .merch-customizer__view-btn[aria-pressed="true"] { border-color: rgb(var(--text-color)); }
+  .merch-customizer__option { margin-bottom: 20px; }
+  .merch-customizer__option .product-form__option-info { align-items: center; gap: 6px; }
+  .merch-customizer__step {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: rgb(var(--primary-button-background)); color: rgb(var(--primary-button-text-color));
+    font: 600 11px var(--heading-font-family);
+  }
+  .merch-customizer__logos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  @media screen and (max-width: 740px) {
+    .merch-customizer__logos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .merch-customizer__logo {
+    display: grid; gap: 7px; padding: 8px 8px 9px; cursor: pointer; text-align: center;
+    border: 1px solid rgb(var(--border-color)); background: rgb(var(--background));
+    font-size: 0.8125rem; line-height: 1.25; color: rgb(var(--text-color));
+  }
+  .merch-customizer__logo-tile { display: flex; align-items: center; justify-content: center; height: 52px; padding: 6px 10px; }
+  .merch-customizer__logo-tile img { max-width: 100%; max-height: 100%; }
+  .merch-customizer__logo[aria-pressed="true"],
+  .merch-customizer__placement[aria-pressed="true"] {
+    border-color: rgb(var(--text-color));
+    box-shadow: inset 0 0 0 1px rgb(var(--text-color));
+    background: rgb(var(--secondary-background));
+  }
+  .merch-customizer__placement { cursor: pointer; line-height: 1.3; padding-block: 8px; }
+  .merch-customizer__placement small { display: block; font-size: 0.75rem; color: rgba(var(--text-color), .65); }
+  .merch-customizer__notice {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+    margin: -4px 0 16px; padding: 12px 14px;
+    background: #fff8e1; border-left: 3px solid #e0a800; font-size: 0.875rem;
+  }
+  .merch-customizer__notice[hidden] { display: none; }
+  .merch-customizer__notice span { flex: 1 1 200px; }
+  .merch-customizer__notice-btn {
+    background: none; border: 1px solid rgb(var(--text-color)); cursor: pointer; padding: 6px 12px;
+    font: 600 11px var(--heading-font-family); letter-spacing: 1px; text-transform: uppercase; color: rgb(var(--text-color));
+  }
+  .merch-customizer__note { margin: 0; font-size: 0.8125rem; color: rgba(var(--text-color), .65); }
+</style>
+
+<script>
+  (function() {
+    if (window.customElements.get('merch-customizer')) return;
+
+    var esc = function(s) {
+      return String(s).replace(/[&<>"']/g, function(ch) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+      });
+    };
+
+    // Relative luminance of a #hex colour; garments under 0.35 count as dark.
+    function isDark(hex) {
+      var m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(String(hex || '').trim());
+      if (!m) return false;
+      var h = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1];
+      var c = [0, 2, 4].map(function(i) {
+        var v = parseInt(h.substr(i, 2), 16) / 255;
+        return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+      });
+      return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) < 0.35;
+    }
+
+    // Drawn tee (front/back) in the garment colour.
+    var uid = 0;
+    function tee(view, hex) {
+      var u = 'merch-tee-' + (++uid);
+      var sh = 'rgba(0,0,0,.16)', hi = 'rgba(255,255,255,.14)', ln = 'rgba(0,0,0,.22)';
+      var body = 'M118,42 L162,24 Q200,' + (view === 'front' ? '58' : '34') + ' 238,24 L282,42 L372,96 L340,162 L302,142 L304,400 Q200,410 96,400 L98,142 L60,162 L28,96 Z';
+      var neck = view === 'front'
+        ? '<path d="M158,26 Q200,72 242,26" fill="none" stroke="' + ln + '" stroke-width="7"/>'
+        : '<path d="M160,25 Q200,40 240,25" fill="none" stroke="' + ln + '" stroke-width="6"/>';
+      return '<ellipse cx="200" cy="410" rx="135" ry="9" fill="rgba(0,0,0,.10)"/>' +
+        '<clipPath id="' + u + '"><path d="' + body + '"/></clipPath><path d="' + body + '" fill="' + hex + '" stroke="rgba(0,0,0,.08)"/>' +
+        '<g clip-path="url(#' + u + ')"><path d="M262,0 L400,0 L400,420 L262,420 Q280,260 262,0Z" fill="' + sh + '"/><path d="M0,0 L130,0 Q112,200 120,420 L0,420Z" fill="' + hi + '"/></g>' +
+        '<path d="M98,142 L118,42 M302,142 L282,42 M98,388 Q200,398 302,388 M60,162 L28,96" fill="none" stroke="' + ln + '" stroke-width="2"/>' + neck;
+    }
+
+    class MerchCustomizer extends HTMLElement {
+      connectedCallback() {
+        if (this._ready) return;
+        this._ready = true;
+        try {
+          this.config = JSON.parse(this.querySelector('[data-merch-config]').textContent);
+        } catch (e) {
+          console.error('Merch customizer: bad config', e);
+          return;
+        }
+        this.form = document.getElementById(this.dataset.formId);
+        this.variant = this._initialVariant();
+
+        // Preselect from a proof link (?merch_logo=…&merch_placement=…), else sensible defaults.
+        var params = new URLSearchParams(window.location.search);
+        var placement = this._placement(params.get('merch_placement')) || this.config.placements[0];
+        this.state = { placement: placement.id, view: placement.view, logo: null };
+        var linked = this._logo(params.get('merch_logo'));
+        this.state.logo = linked ? linked.id : this._defaultLogo().id;
+
+        this.addEventListener('click', this._onClick.bind(this));
+        // Theme event when the variant (colour/size) changes.
+        document.addEventListener('variant:changed', (event) => {
+          if (!event.detail || event.detail.formId !== this.dataset.formId || !event.detail.variant) return;
+          this.variant = event.detail.variant;
+          this.render();
+        });
+        this.render();
+      }
+
+      _initialVariant() {
+        var root = this.closest('.product-form') || document;
+        var data = root.querySelector('script[data-variant]');
+        try { return data ? JSON.parse(data.textContent) : null; } catch (e) { return null; }
+      }
+
+      _logo(id) { return this.config.logos.find(function(l) { return l.id === id; }); }
+      _placement(id) { return this.config.placements.find(function(p) { return p.id === id; }); }
+
+      _colorName() {
+        var i = this.config.colorOptionIndex;
+        if (!this.variant || i < 0) return '';
+        return this.variant.options ? this.variant.options[i] : '';
+      }
+      _colorHex() {
+        var hex = this.config.colors[this._colorName()];
+        return hex && hex.charAt(0) === '#' ? hex : '#b5b8bd';
+      }
+      _isDark() { return isDark(this._colorHex()); }
+
+      _defaultLogo() {
+        return this._isDark() ? this._logo('hyperscale-white') : this._logo('target-hospitality');
+      }
+
+      // Advice only: never switches the logo by itself.
+      _suggestion() {
+        var p = this._placement(this.state.placement), l = this._logo(this.state.logo);
+        var colour = this._colorName() || 'this colour';
+        if (p.in < 3.5 && !l.icon) {
+          return { to: 'target-icon', msg: p.label + ' is only ' + p.in + ' in wide. The icon will stay legible there.' };
+        }
+        if (this._isDark() && l.ink === 'dark') {
+          var to = l.pair || 'target-icon';
+          return { to: to, msg: 'The navy lettering will be hard to see on ' + colour + '. ' + this._logo(to).name + ' is recommended.' };
+        }
+        if (!this._isDark() && l.ink === 'light') {
+          return { to: l.pair, msg: 'A white logo will barely show on ' + colour + '. ' + this._logo(l.pair).name + ' is recommended.' };
+        }
+        return null;
+      }
+
+      _onClick(event) {
+        var b = event.target.closest('button');
+        if (!b || !this.contains(b)) return;
+        if (b.dataset.merchLogo) this.state.logo = b.dataset.merchLogo;
+        else if (b.dataset.merchPlacement) {
+          this.state.placement = b.dataset.merchPlacement;
+          this.state.view = this._placement(this.state.placement).view;
+        }
+        else if (b.dataset.merchView) this.state.view = b.dataset.merchView;
+        else if (b.hasAttribute('data-merch-notice-fix')) this.state.logo = b.dataset.to;
+        else return;
+        var focusSel = b.dataset.merchLogo ? '[data-merch-logo="' + b.dataset.merchLogo + '"]'
+          : b.dataset.merchPlacement ? '[data-merch-placement="' + b.dataset.merchPlacement + '"]'
+          : b.dataset.merchView ? '[data-merch-view="' + b.dataset.merchView + '"]' : null;
+        this.render();
+        if (focusSel) {
+          var n = this.querySelector(focusSel);
+          if (n) n.focus({ preventScroll: true });
+        }
+      }
+
+      _logoMarkup(l, p) {
+        var w = l.icon ? Math.min(p.w, p.w * 0.45 + 18) : p.w;
+        var h = w * l.h / l.w;
+        return '<g transform="translate(' + p.x + ',' + p.y + ') rotate(' + (p.rot || 0) + ')">' +
+          '<image href="' + esc(l.src) + '" x="' + (-w / 2) + '" y="' + (-h / 2) + '" width="' + w + '" height="' + h + '" preserveAspectRatio="xMidYMid meet"/></g>';
+      }
+
+      render() {
+        var cfg = this.config, st = this.state, self = this;
+        var p = this._placement(st.placement), l = this._logo(st.logo);
+        var hex = this._colorHex(), colour = this._colorName();
+
+        // Stage
+        var stage = this.querySelector('[data-merch-stage]');
+        stage.innerHTML = tee(st.view, hex) + (p.view === st.view ? this._logoMarkup(l, p) : '');
+        this.querySelector('[data-merch-view-label]').textContent = st.view === 'front' ? 'Front' : 'Back';
+        this.querySelectorAll('[data-merch-view]').forEach(function(b) {
+          b.setAttribute('aria-pressed', b.dataset.merchView === st.view ? 'true' : 'false');
+        });
+
+        // Logo choices, shown on the garment colour
+        this.querySelector('[data-merch-logos]').innerHTML = cfg.logos.map(function(x) {
+          return '<button type="button" class="merch-customizer__logo" data-merch-logo="' + x.id + '" aria-pressed="' + (x.id === st.logo) + '">' +
+            '<span class="merch-customizer__logo-tile" style="background:' + hex + '"><img src="' + esc(x.src) + '" alt="" loading="lazy"></span>' +
+            esc(x.name) + '</button>';
+        }).join('');
+
+        // Placement choices
+        this.querySelector('[data-merch-placements]').innerHTML = cfg.placements.map(function(x) {
+          return '<button type="button" class="block-swatch__item merch-customizer__placement" data-merch-placement="' + x.id + '" aria-pressed="' + (x.id === st.placement) + '">' +
+            esc(x.label) + '<small>' + x.in + '″ · ' + esc(x.method) + '</small></button>';
+        }).join('');
+
+        this.querySelector('[data-merch-logo-value]').textContent = l.name;
+        this.querySelector('[data-merch-placement-value]').textContent = p.label;
+
+        // Advice
+        var sg = this._suggestion();
+        var notice = this.querySelector('[data-merch-notice]');
+        notice.hidden = !sg;
+        if (sg) {
+          this.querySelector('[data-merch-notice-text]').textContent = sg.msg;
+          var fix = this.querySelector('[data-merch-notice-fix]');
+          fix.textContent = 'Use ' + this._logo(sg.to).name;
+          fix.dataset.to = sg.to;
+        }
+
+        // Line item properties
+        var sentence = l.name + ' logo, ' + p.method.toLowerCase() + ' on the ' + p.label.toLowerCase() +
+          ' (' + p.in + ' in wide) of ' + (colour ? 'a ' + colour + ' ' : 'a ') + cfg.productTitle + '.';
+        var proof = cfg.productUrl + '?' + [
+          this.variant ? 'variant=' + this.variant.id : '',
+          'merch_logo=' + encodeURIComponent(l.id),
+          'merch_placement=' + encodeURIComponent(p.id)
+        ].filter(Boolean).join('&');
+        var props = {
+          'Logo': l.name,
+          'Placement': p.label,
+          'Customization': sentence,
+          '_logo_id': l.id,
+          '_placement_id': p.id,
+          '_spec': p.view + ' · ' + p.in + ' in wide · ' + p.method,
+          '_proof_url': proof
+        };
+        this.querySelectorAll('[data-merch-prop]').forEach(function(input) {
+          input.value = props[input.dataset.merchProp] || '';
+        });
+        stage.setAttribute('aria-label', sentence);
+      }
+    }
+
+    window.customElements.define('merch-customizer', MerchCustomizer);
+  })();
+</script>
