@@ -19,6 +19,8 @@
 
   Logos are theme assets (assets/merch-logo-*.png, transparent PNGs). Placements are in SVG
   units of the drawn tee below (viewBox 400 x 420); "in" is the real print/stitch width.
+  The left sleeve logo sits just above the sleeve opening, rotated to run parallel to that
+  hem (which goes from 340,162 to 372,96 on the drawn tee).
 {%- endcomment -%}
 
 {%- liquid
@@ -76,10 +78,8 @@
       "placements": [
         { "id": "left_chest",   "label": "Left chest",   "view": "front", "x": 258, "y": 150, "w": 62,  "in": 3.5, "method": "Embroidery" },
         { "id": "right_chest",  "label": "Right chest",  "view": "front", "x": 142, "y": 150, "w": 62,  "in": 3.5, "method": "Embroidery" },
-        { "id": "center_front", "label": "Center front", "view": "front", "x": 200, "y": 205, "w": 150, "in": 10,  "method": "Screen print" },
-        { "id": "left_sleeve",  "label": "Left sleeve",  "view": "front", "x": 330, "y": 110, "w": 36,  "in": 3,   "method": "Embroidery", "rot": 28 },
-        { "id": "back_neck",    "label": "Back neck",    "view": "back",  "x": 200, "y": 78,  "w": 60,  "in": 3,   "method": "Screen print" },
-        { "id": "full_back",    "label": "Full back",    "view": "back",  "x": 200, "y": 200, "w": 170, "in": 11,  "method": "Screen print" }
+        { "id": "left_sleeve",  "label": "Left sleeve",  "view": "front", "x": 338, "y": 120, "w": 36,  "in": 3,   "method": "Embroidery", "rot": -64 },
+        { "id": "back_neck",    "label": "Back neck",    "view": "back",  "x": 200, "y": 78,  "w": 60,  "in": 3,   "method": "Screen print" }
       ]
     }
   </script>
