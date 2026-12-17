@@ -17,7 +17,10 @@
   The add-to-cart handler in product-form.liquid posts JSON to /cart/add.js, so a preview
   image file can't be attached; the proof link stands in for it.
 
-  Logos are theme assets (assets/merch-logo-*.png, transparent PNGs). Placements are in SVG
+  Logos are theme assets (assets/merch-logo-*.png, transparent PNGs). "ink" says which garments
+  a logo can go on: "dark" (navy lettering) is hidden on dark garments, "light" (white lettering)
+  is hidden on light garments, "any" always shows. If a colour change hides the chosen logo, it
+  switches to its "pair" (or another logo of the same brand and kind). Placements are in SVG
   units of the drawn tee below (viewBox 400 x 420); "in" is the real print/stitch width.
   Each sleeve logo sits just above the sleeve opening, rotated to run parallel to that
   hem (left: 340,162 to 372,96; right, mirrored: 60,162 to 28,96 on the drawn tee).
@@ -70,10 +73,16 @@
         {%- endif -%}
       },
       "logos": [
-        { "id": "target-hospitality", "name": "Target Hospitality", "src": {{ 'merch-logo-target-hospitality.png' | asset_url | json }}, "w": 899, "h": 213, "ink": "dark" },
-        { "id": "target-icon", "name": "Target Hospitality icon", "src": {{ 'merch-logo-target-icon.png' | asset_url | json }}, "w": 217, "h": 213, "ink": "mid", "icon": true },
-        { "id": "hyperscale-navy", "name": "Target Hyper/Scale (navy)", "src": {{ 'merch-logo-hyperscale-navy.png' | asset_url | json }}, "w": 1200, "h": 270, "ink": "dark", "pair": "hyperscale-white" },
-        { "id": "hyperscale-white", "name": "Target Hyper/Scale (white)", "src": {{ 'merch-logo-hyperscale-white.png' | asset_url | json }}, "w": 1200, "h": 269, "ink": "light", "pair": "hyperscale-navy" }
+        { "id": "target-hospitality", "name": "Target Hospitality (navy)", "src": {{ 'merch-logo-target-hospitality.png' | asset_url | json }}, "w": 899, "h": 213, "ink": "dark", "brand": "th", "pair": "target-hospitality-white" },
+        { "id": "target-hospitality-white", "name": "Target Hospitality (white)", "src": {{ 'merch-logo-target-hospitality-white.png' | asset_url | json }}, "w": 900, "h": 213, "ink": "light", "brand": "th", "pair": "target-hospitality" },
+        { "id": "target-hospitality-all-white", "name": "Target Hospitality (all white)", "src": {{ 'merch-logo-target-hospitality-all-white.png' | asset_url | json }}, "w": 898, "h": 213, "ink": "light", "brand": "th", "pair": "target-hospitality" },
+        { "id": "target-icon", "name": "Target Hospitality icon (blue)", "src": {{ 'merch-logo-target-icon.png' | asset_url | json }}, "w": 217, "h": 213, "ink": "any", "brand": "th", "icon": true },
+        { "id": "target-icon-white", "name": "Target Hospitality icon (white)", "src": {{ 'merch-logo-target-icon-white.png' | asset_url | json }}, "w": 217, "h": 213, "ink": "light", "brand": "th", "icon": true, "pair": "target-icon" },
+        { "id": "hyperscale-navy", "name": "Target Hyper/Scale (navy)", "src": {{ 'merch-logo-hyperscale-navy.png' | asset_url | json }}, "w": 1200, "h": 270, "ink": "dark", "brand": "hs", "pair": "hyperscale-white" },
+        { "id": "hyperscale-white", "name": "Target Hyper/Scale (white)", "src": {{ 'merch-logo-hyperscale-white.png' | asset_url | json }}, "w": 1200, "h": 269, "ink": "light", "brand": "hs", "pair": "hyperscale-navy" },
+        { "id": "hyperscale-all-white", "name": "Target Hyper/Scale (all white)", "src": {{ 'merch-logo-hyperscale-all-white.png' | asset_url | json }}, "w": 987, "h": 223, "ink": "light", "brand": "hs", "pair": "hyperscale-navy" },
+        { "id": "hyperscale-icon", "name": "Hyper/Scale icon (navy)", "src": {{ 'merch-logo-hyperscale-icon.png' | asset_url | json }}, "w": 152, "h": 205, "ink": "dark", "brand": "hs", "icon": true, "pair": "hyperscale-icon-white" },
+        { "id": "hyperscale-icon-white", "name": "Hyper/Scale icon (white)", "src": {{ 'merch-logo-hyperscale-icon-white.png' | asset_url | json }}, "w": 160, "h": 218, "ink": "light", "brand": "hs", "icon": true, "pair": "hyperscale-icon" }
       ],
       "placements": [
         { "id": "left_chest",   "label": "Left chest",   "view": "front", "x": 258, "y": 150, "w": 62,  "in": 3.5, "method": "Embroidery" },
@@ -178,7 +187,7 @@
     background: rgb(var(--primary-button-background)); color: rgb(var(--primary-button-text-color));
     font: 600 11px var(--heading-font-family);
   }
-  .merch-customizer__logos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .merch-customizer__logos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   @media screen and (max-width: 740px) {
     .merch-customizer__logos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
@@ -204,6 +213,7 @@
   }
   .merch-customizer__notice[hidden] { display: none; }
   .merch-customizer__notice span { flex: 1 1 200px; }
+  .merch-customizer__notice-btn[hidden] { display: none; }
   .merch-customizer__notice-btn {
     background: none; border: 1px solid rgb(var(--text-color)); cursor: pointer; padding: 6px 12px;
     font: 600 11px var(--heading-font-family); letter-spacing: 1px; text-transform: uppercase; color: rgb(var(--text-color));
@@ -266,13 +276,19 @@
         var placement = this._placement(params.get('merch_placement')) || this.config.placements[0];
         this.state = { placement: placement.id, view: placement.view, logo: null };
         var linked = this._logo(params.get('merch_logo'));
-        this.state.logo = linked ? linked.id : this._defaultLogo().id;
+        this.state.logo = linked ? (this._fits(linked) ? linked : this._swapFor(linked)).id : this._defaultLogo().id;
 
         this.addEventListener('click', this._onClick.bind(this));
         // Theme event when the variant (colour/size) changes.
         document.addEventListener('variant:changed', (event) => {
           if (!event.detail || event.detail.formId !== this.dataset.formId || !event.detail.variant) return;
           this.variant = event.detail.variant;
+          var current = this._logo(this.state.logo);
+          if (!this._fits(current)) {
+            var swap = this._swapFor(current);
+            this.state.logo = swap.id;
+            this._switched = { from: current.name, to: swap.name };
+          }
           this.render();
         });
         this.render();
@@ -298,23 +314,36 @@
       }
       _isDark() { return isDark(this._colorHex()); }
 
+      // Can this logo go on the current garment? Unknown colour: every logo is offered.
+      _fits(l) {
+        if (!l || l.ink === 'any' || !this._hasColor()) return true;
+        return l.ink === (this._isDark() ? 'light' : 'dark');
+      }
+      _hasColor() {
+        var hex = this.config.colors[this._colorName()];
+        return !!(hex && hex.charAt(0) === '#');
+      }
+      _visibleLogos() { return this.config.logos.filter(this._fits, this); }
+
+      // Closest logo that fits: its pair, else same brand and kind, else the default.
+      _swapFor(l) {
+        var pair = this._logo(l.pair);
+        if (pair && this._fits(pair)) return pair;
+        var same = this._visibleLogos().find(function(x) { return x.brand === l.brand && !!x.icon === !!l.icon; });
+        return same || this._defaultLogo();
+      }
+
       _defaultLogo() {
-        return this._isDark() ? this._logo('hyperscale-white') : this._logo('target-hospitality');
+        var l = this._isDark() && this._hasColor() ? this._logo('target-hospitality-white') : this._logo('target-hospitality');
+        return this._fits(l) ? l : this._visibleLogos()[0];
       }
 
       // Advice only: never switches the logo by itself.
       _suggestion() {
         var p = this._placement(this.state.placement), l = this._logo(this.state.logo);
-        var colour = this._colorName() || 'this colour';
         if (p.in < 3.5 && !l.icon) {
-          return { to: 'target-icon', msg: p.label + ' is only ' + p.in + ' in wide. The icon will stay legible there.' };
-        }
-        if (this._isDark() && l.ink === 'dark') {
-          var to = l.pair || 'target-icon';
-          return { to: to, msg: 'The navy lettering will be hard to see on ' + colour + '. ' + this._logo(to).name + ' is recommended.' };
-        }
-        if (!this._isDark() && l.ink === 'light') {
-          return { to: l.pair, msg: 'A white logo will barely show on ' + colour + '. ' + this._logo(l.pair).name + ' is recommended.' };
+          var icon = this._visibleLogos().find(function(x) { return x.icon && x.brand === l.brand; });
+          if (icon) return { to: icon.id, msg: p.label + ' is only ' + p.in + ' in wide. The icon will stay legible there.' };
         }
         return null;
       }
@@ -360,8 +389,8 @@
           b.setAttribute('aria-pressed', b.dataset.merchView === st.view ? 'true' : 'false');
         });
 
-        // Logo choices, shown on the garment colour
-        this.querySelector('[data-merch-logos]').innerHTML = cfg.logos.map(function(x) {
+        // Logo choices that suit the garment colour, shown on that colour
+        this.querySelector('[data-merch-logos]').innerHTML = this._visibleLogos().map(function(x) {
           return '<button type="button" class="merch-customizer__logo" data-merch-logo="' + x.id + '" aria-pressed="' + (x.id === st.logo) + '">' +
             '<span class="merch-customizer__logo-tile" style="background:' + hex + '"><img src="' + esc(x.src) + '" alt="" loading="lazy"></span>' +
             esc(x.name) + '</button>';
@@ -376,15 +405,20 @@
         this.querySelector('[data-merch-logo-value]').textContent = l.name;
         this.querySelector('[data-merch-placement-value]').textContent = p.label;
 
-        // Advice
-        var sg = this._suggestion();
+        // Advice (or a note that a colour change swapped the logo)
+        var sg = this._suggestion(), switched = this._switched;
+        this._switched = null;
         var notice = this.querySelector('[data-merch-notice]');
-        notice.hidden = !sg;
+        var fix = this.querySelector('[data-merch-notice-fix]');
+        notice.hidden = !sg && !switched;
+        fix.hidden = !sg;
         if (sg) {
           this.querySelector('[data-merch-notice-text]').textContent = sg.msg;
-          var fix = this.querySelector('[data-merch-notice-fix]');
           fix.textContent = 'Use ' + this._logo(sg.to).name;
           fix.dataset.to = sg.to;
+        } else if (switched) {
+          this.querySelector('[data-merch-notice-text]').textContent =
+            switched.from + " doesn't show on " + (colour || 'this colour') + ', so we switched to ' + switched.to + '.';
         }
 
         // Line item properties
