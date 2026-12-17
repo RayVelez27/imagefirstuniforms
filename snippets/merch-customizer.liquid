@@ -43,11 +43,12 @@
         {%- if color_option_index >= 0 -%}
           {%- assign color_option = product.options_with_values[color_option_index] -%}
           {%- for value in color_option.values -%}
+            {%- assign value_name = value.name | default: value -%}
             {%- assign hex = '' -%}
             {%- if value.swatch.color != blank -%}
               {%- assign hex = value.swatch.color -%}
             {%- else -%}
-              {%- assign value_downcase = value | downcase | strip -%}
+              {%- assign value_downcase = value_name | downcase | strip -%}
               {%- for item in swatch_config -%}
                 {%- assign parts = item | split: ':' -%}
                 {%- assign item_name = parts.first | downcase | strip -%}
@@ -62,7 +63,7 @@
                 {%- endif -%}
               {%- endfor -%}
             {%- endif -%}
-            {{ value | json }}: {{ hex | json }}{% unless forloop.last %},{% endunless %}
+            {{ value_name | json }}: {{ hex | json }}{% unless forloop.last %},{% endunless %}
           {%- endfor -%}
         {%- endif -%}
       },
@@ -124,7 +125,9 @@
     <p class="merch-customizer__note">Preview is approximate; final size and thread colour follow our decoration standards.</p>
   </div>
 
-  {%- for key in 'Logo,Placement,Customization,_logo_id,_placement_id,_spec,_proof_url' | split: ',' -%}
+  {%- comment -%}Filters aren't allowed inside a for tag, so split the key list first.{%- endcomment -%}
+  {%- assign merch_prop_keys = 'Logo,Placement,Customization,_logo_id,_placement_id,_spec,_proof_url' | split: ',' -%}
+  {%- for key in merch_prop_keys -%}
     <input type="hidden" form="{{ product_form_id }}" name="properties[{{ key }}]" data-merch-prop="{{ key }}" value="">
   {%- endfor -%}
 </merch-customizer>
