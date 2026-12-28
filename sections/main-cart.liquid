@@ -13,6 +13,7 @@
   {%- assign has_target_tag = false -%}
   {%- assign has_ssc_tag = false -%}
   {%- assign has_huffmaster_tag = false -%}
+  {%- assign has_margaret_tag = false -%}
   {%- for tag in customer.tags -%}
     {%- assign tag_lower = tag | downcase | strip -%}
     {%- if tag_lower == 'limit' -%}
@@ -38,6 +39,9 @@
     {%- endif -%}
     {%- if tag_lower contains 'huffmaster' -%}
       {%- assign has_huffmaster_tag = true -%}
+    {%- endif -%}
+    {%- if tag_lower contains 'margaret fire department' -%}
+      {%- assign has_margaret_tag = true -%}
     {%- endif -%}
   {%- endfor -%}
   {%- if has_limit_tag -%}
@@ -83,6 +87,8 @@
   {%- assign customer_company_slug = 'ssc' -%}
 {%- elsif has_huffmaster_tag -%}
   {%- assign customer_company_slug = 'huffmaster' -%}
+{%- elsif has_margaret_tag -%}
+  {%- assign customer_company_slug = 'margaret-fire-department' -%}
 {%- else -%}
   {%- for tag in customer.tags -%}
     {%- assign tag_lower = tag | downcase | strip -%}
