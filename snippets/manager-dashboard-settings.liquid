@@ -34,6 +34,8 @@
     {%- assign company_slug = 'ssc' -%}
   {%- elsif customer_tags_lower contains 'huffmaster' -%}
     {%- assign company_slug = 'huffmaster' -%}
+  {%- elsif customer_tags_lower contains 'margaret fire department' -%}
+    {%- assign company_slug = 'margaret-fire-department' -%}
   {%- endif -%}
 {%- endif -%}
 
@@ -55,6 +57,7 @@
       {%- elsif company_slug == 'target-hospitality' -%}Target Hospitality - Company Settings
       {%- elsif company_slug == 'ssc' -%}SSC - Company Settings
       {%- elsif company_slug == 'huffmaster' -%}Huffmaster - Company Settings
+      {%- elsif company_slug == 'margaret-fire-department' -%}Margaret Fire Department - Company Settings
       {%- else -%}Company Settings
       {%- endif -%}
     </h2>
@@ -237,7 +240,11 @@
     </div>
     {%- endif -%}
 
-    {%- unless is_bls_manager or is_akima_manager or is_target_manager -%}
+    {%- comment -%}
+      GFS USCIS only: the backend (send-order-notification.js) sends order emails
+      for GFS USCIS orders and no other company.
+    {%- endcomment -%}
+    {%- if company_slug == 'gfs-uscis' -%}
     <div class="settings-section">
       <h3 class="settings-section-title">Email Notifications</h3>
       <p class="settings-section-description">Order confirmations and notifications will be sent to these addresses.</p>
@@ -259,7 +266,7 @@
         <span id="notifications-error" class="section-error" style="display: none;"></span>
       </div>
     </div>
-    {%- endunless -%}
+    {%- endif -%}
 
     {%- comment -%}
       Global PO Number is guarded separately from Email Notifications. Target
@@ -752,7 +759,12 @@
       successEl.style.display = 'none';
       errorEl.style.display = 'none';
 
-      if (companyId) sectionData.company = companyId;
+      // Never save without a company: the API would write to the shared default
+      // record instead of this company's own settings.
+      if (!companyId) {
+        throw new Error('Your company is not set up for settings yet, so nothing was saved. Please contact support.');
+      }
+      sectionData.company = companyId;
       const response = await fetch(`${SETTINGS_API_BASE}/save-global-settings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
