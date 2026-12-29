@@ -19,14 +19,17 @@
 {%- endfor -%}
 
 {%- comment -%}
-  Merch shirts (tag "merch-shirt"): the logo + placement customizer (snippets/merch-customizer.liquid)
-  replaces bulk order and quick buy, which would add the shirt without a logo.
+  Merch products (tag "merch-shirt" or "merch-tumbler"): the logo customizer
+  (snippets/merch-customizer.liquid) replaces bulk order and quick buy, which would add the
+  product without a logo.
 {%- endcomment -%}
-{%- assign is_merch_shirt = false -%}
+{%- assign is_merch_product = false -%}
+{%- assign merch_type = '' -%}
 {%- for tag in product.tags -%}
   {%- assign tag_lower = tag | downcase | strip -%}
-  {%- if tag_lower == 'merch-shirt' -%}
-    {%- assign is_merch_shirt = true -%}
+  {%- if tag_lower == 'merch-shirt' or tag_lower == 'merch-tumbler' -%}
+    {%- assign is_merch_product = true -%}
+    {%- assign merch_type = tag_lower | remove: 'merch-' -%}
     {%- break -%}
   {%- endif -%}
 {%- endfor -%}
@@ -102,7 +105,7 @@
 <div class="product-form" data-limit-groups="{{ product_limit_groups | escape }}" data-product-title="{{ product.title | escape }}"{% if apply_add_to_cart_limits %} data-limited-customer="true"{% endif %}>
   {%- comment -%}Order Mode Toggle - Hidden for Limit customers (they can only use Regular Order){%- endcomment -%}
   {%- unless product.has_only_default_variant -%}
-    {%- unless is_limited_customer or is_merch_shirt -%}
+    {%- unless is_limited_customer or is_merch_product -%}
     <div class="product-form__order-mode-toggle" data-order-mode-toggle>
       <div class="order-mode-toggle">
         <button type="button" class="order-mode-toggle__option order-mode-toggle__option--active" data-mode="regular">
@@ -220,7 +223,7 @@
   {%- endunless -%}
 
   {%- comment -%}Bulk variant selector - hidden by default{%- endcomment -%}
-  {%- unless is_merch_shirt -%}
+  {%- unless is_merch_product -%}
     {%- render 'bulk-variant-selector', product: product, product_form_id: product_form_id -%}
   {%- endunless -%}
 
@@ -797,17 +800,17 @@
       ----------------------------------------------------------------------------------------------------------------
       {%- endcomment -%}
       {%- when 'buy_buttons' -%}
-        {%- if is_merch_shirt and context == 'quick-buy' -%}
-          {%- comment -%}Merch shirts are customized on the product page, not in quick buy.{%- endcomment -%}
+        {%- if is_merch_product and context == 'quick-buy' -%}
+          {%- comment -%}Merch products are customized on the product page, not in quick buy.{%- endcomment -%}
           <div data-block-type="buy-buttons" data-block-id="{{ block.id }}" class="product-form__buy-buttons" {{ block.shopify_attributes }}>
             {%- form 'product', product, is: 'product-form', id: product_form_id -%}
               <input type="hidden" disabled name="id" value="{{ product.selected_or_first_available_variant.id }}">
             {%- endform -%}
-            <a href="{{ product.url }}" class="button button--primary button--full">Choose logo &amp; placement</a>
+            <a href="{{ product.url }}" class="button button--primary button--full">{% if merch_type == 'tumbler' %}Choose logo{% else %}Choose logo &amp; placement{% endif %}</a>
           </div>
         {%- elsif request.page_type != 'password' -%}
-          {%- if is_merch_shirt -%}
-            {%- render 'merch-customizer', product: product, product_form_id: product_form_id, color_label_list: color_label_list -%}
+          {%- if is_merch_product -%}
+            {%- render 'merch-customizer', product: product, product_form_id: product_form_id, color_label_list: color_label_list, merch_type: merch_type -%}
           {%- endif -%}
           {%- assign recipient_feature_active = false -%}
 
@@ -1495,7 +1498,7 @@
                 return;
               }
 
-              // Merch shirts: never add without the logo + placement properties.
+              // Merch products: never add without the logo + placement properties.
               if (productForm.querySelector('merch-customizer') && !formData.get('properties[Logo]')) {
                 alert('Please choose a logo and placement before adding to cart.');
                 if (addButton) {
