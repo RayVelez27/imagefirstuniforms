@@ -1,20 +1,24 @@
 {%- comment -%}
-  Merch customizer (products tagged "merch-shirt", "merch-long-sleeve" or "merch-tumbler")
-  ----------------------------------------------------------------------------------------
+  Merch customizer (products tagged "merch-shirt", "merch-long-sleeve", "merch-vest" or "merch-tumbler")
+  -----------------------------------------------------------------------------------------------------
   The shopper picks a logo and a placement. The choices go on the cart line as line item
   properties (never as variants), so colour and size stay real variants with inventory.
 
   Rendered by snippets/product-form.liquid just above the buy buttons. Parameters:
   - product, product_form_id
   - color_label_list: option names that mean "colour" (from product-form)
-  - merch_type: "shirt" (default), "long-sleeve" or "tumbler"
+  - merch_type: "shirt" (default), "long-sleeve", "vest" or "tumbler"
+
+  Vests: same logos and colour rules as shirts, on a full-zip vest drawing, without the sleeve
+  placements.
 
   Long sleeves: same logos and placements as shirts, on a long-sleeve drawing. Sleeve logos sit
   on the upper arm, across the sleeve. Every logo is offered unless the garment is dark (navy
   lettering hidden) or white (white lettering hidden).
 
   Tumblers: Target Hospitality icon only (blue or white), always on the front, so the placement
-  and front/back controls are not shown. White is hidden on light tumblers, as on shirts.
+  and front/back controls are not shown. White is hidden on light tumblers, as on shirts, except
+  the colours in TUMBLER_ALL_LOGOS.
 
   Properties added to the line (keys starting with "_" are hidden from the shopper and
   shown to staff in Shopify admin; main-cart.liquid already skips them):
@@ -91,7 +95,7 @@
         { "id": "front", "label": "Front", "view": "front", "x": 200, "y": 186, "w": 86, "exact": true, "in": 1.5 }
       ]
       {%- else %}
-      "type": "{% if merch_type == 'long-sleeve' %}long-sleeve{% else %}shirt{% endif %}",
+      "type": "{{ merch_type | default: 'shirt' }}",
       "defaultLogo": { "dark": "target-hospitality-white", "light": "target-hospitality" },
       "logos": [
         { "id": "target-hospitality", "name": "Target Hospitality (navy)", "src": {{ 'merch-logo-target-hospitality.png' | asset_url | json }}, "w": 899, "h": 213, "ink": "dark", "brand": "th", "pair": "target-hospitality-white" },
@@ -106,12 +110,17 @@
         { "id": "hyperscale-icon-white", "name": "Hyper/Scale icon (white)", "src": {{ 'merch-logo-hyperscale-icon-white.png' | asset_url | json }}, "w": 160, "h": 218, "ink": "light", "brand": "hs", "icon": true, "pair": "hyperscale-icon" }
       ],
       "placements": [
+        {%- if merch_type == 'vest' %}
+        { "id": "left_chest",   "label": "Left chest",   "view": "front", "x": 253, "y": 128, "w": 60,  "in": 3.5, "method": "Embroidery" },
+        { "id": "right_chest",  "label": "Right chest",  "view": "front", "x": 147, "y": 128, "w": 60,  "in": 3.5, "method": "Embroidery" },
+        {%- else %}
         { "id": "left_chest",   "label": "Left chest",   "view": "front", "x": 258, "y": 150, "w": 62,  "in": 3.5, "method": "Embroidery" },
         { "id": "right_chest",  "label": "Right chest",  "view": "front", "x": 142, "y": 150, "w": 62,  "in": 3.5, "method": "Embroidery" },
+        {%- endif %}
         {%- if merch_type == 'long-sleeve' %}
         { "id": "left_sleeve",  "label": "Left sleeve",  "view": "front", "x": 327, "y": 152, "w": 36,  "in": 3,   "method": "Embroidery", "rot": -11 },
         { "id": "right_sleeve", "label": "Right sleeve", "view": "front", "x": 73,  "y": 152, "w": 36,  "in": 3,   "method": "Embroidery", "rot": 11 },
-        {%- else %}
+        {%- elsif merch_type != 'vest' %}
         { "id": "left_sleeve",  "label": "Left sleeve",  "view": "front", "x": 338, "y": 120, "w": 36,  "in": 3,   "method": "Embroidery", "rot": -64 },
         { "id": "right_sleeve", "label": "Right sleeve", "view": "front", "x": 62,  "y": 120, "w": 36,  "in": 3,   "method": "Embroidery", "rot": 64 },
         {%- endif %}
@@ -286,7 +295,7 @@
       return Math.min.apply(null, c) >= 210 && (c[0] + c[1] + c[2]) / 3 >= 225;
     }
 
-    // Tumbler and long-sleeve colours with plain names that aren't in the theme's colour swatch setting.
+    // Tumbler, long-sleeve and vest colours with plain names that aren't in the theme's colour swatch setting.
     var BASIC_COLORS = {
       'black': '#1b1b1d', 'white': '#ffffff', 'silver': '#c0c0c0', 'grey': '#808080', 'gray': '#808080',
       'red': '#b3202c', 'blue': '#1f4e9e', 'green': '#2f6b3c', 'orange': '#e8702a', 'yellow': '#f2c230',
@@ -295,6 +304,8 @@
 
     // Tumbler shades that differ from the fabric colour of the same name in the swatch setting.
     var TUMBLER_COLORS = { 'rescue red': '#c8202e' };
+    // Light tumblers that still offer the white logo.
+    var TUMBLER_ALL_LOGOS = ['seafoam green', 'seafoam'];
 
     var uid = 0;
     function tee(view, hex) {
@@ -322,6 +333,23 @@
         '<clipPath id="' + u + '"><path d="' + body + '"/></clipPath><path d="' + body + '" fill="' + hex + '" stroke="rgba(0,0,0,.08)"/>' +
         '<g clip-path="url(#' + u + ')"><path d="M262,0 L400,0 L400,420 L262,420 Q280,260 262,0Z" fill="' + sh + '"/><path d="M0,0 L130,0 Q112,200 120,420 L0,420Z" fill="' + hi + '"/></g>' +
         '<path d="M98,150 L118,42 M302,150 L282,42 M98,388 Q200,398 302,388 M384,311 L342,321 M16,311 L58,321" fill="none" stroke="' + ln + '" stroke-width="2"/>' + neck;
+    }
+
+    // Drawn full-zip vest (front/back) in the garment colour.
+    function vest(view, hex) {
+      var u = 'merch-vest-' + (++uid), front = view === 'front';
+      var sh = 'rgba(0,0,0,.16)', hi = 'rgba(255,255,255,.14)', ln = 'rgba(0,0,0,.28)';
+      var body = 'M166,20 Q200,12 234,20 L246,44 L310,66 Q296,130 304,150 Q314,178 341,190 Q336,300 328,400 Q200,408 72,400 Q64,300 59,190 Q86,178 96,150 Q104,130 90,66 L154,44 Z';
+      var zip = '<path d="M200,17 L200,403" stroke="#eef0f2" stroke-width="9"/>' +
+        '<path d="M195.5,17 L195.5,403 M204.5,17 L204.5,403" stroke="rgba(0,0,0,.22)" stroke-width="1"/>' +
+        '<path d="M200,17 L200,403" stroke="#4a86d8" stroke-width="3" stroke-dasharray="2.5 1.5"/>' +
+        '<rect x="196.5" y="22" width="7" height="17" rx="2.5" fill="#3a3d42" stroke="rgba(255,255,255,.5)" stroke-width=".75"/>';
+      return '<ellipse cx="200" cy="410" rx="140" ry="8" fill="rgba(0,0,0,.10)"/>' +
+        '<clipPath id="' + u + '"><path d="' + body + '"/></clipPath><path d="' + body + '" fill="' + hex + '" stroke="rgba(0,0,0,.12)"/>' +
+        '<g clip-path="url(#' + u + ')"><path d="M282,0 L400,0 L400,420 L282,420 Q298,260 282,0Z" fill="' + sh + '"/><path d="M0,0 L112,0 Q96,200 104,420 L0,420Z" fill="' + hi + '"/>' +
+        '<path d="M154,44 Q200,' + (front ? '66' : '54') + ' 246,44" fill="none" stroke="' + ln + '" stroke-width="2.5"/>' +
+        '<path d="M71,390 Q200,398 329,390" fill="none" stroke="' + ln + '" stroke-width="1.5"/>' +
+        (front ? '<path d="M116,266 L105,340 M284,266 L295,340" fill="none" stroke="' + ln + '" stroke-width="2.5"/>' + zip : '') + '</g>';
     }
 
     // Drawn tumbler (front) in the product colour: clear lid, steel rim and base.
@@ -400,6 +428,7 @@
       // Can this logo go on the current garment? Unknown colour: every logo is offered.
       _fits(l) {
         if (!l || l.ink === 'any' || !this._hasColor()) return true;
+        if (this.config.type === 'tumbler' && TUMBLER_ALL_LOGOS.indexOf(String(this._colorName()).trim().toLowerCase()) > -1) return true;
         // Long sleeves: medium colours (0.2 and up) take every logo, so only truly dark ones count.
         if (this.config.type === 'long-sleeve' && !isDark(this._colorHex(), 0.2) && !isWhite(this._colorName(), this._colorHex())) return true;
         return l.ink === (this._isDark() ? 'light' : 'dark');
@@ -473,7 +502,7 @@
 
         // Stage
         var stage = this.querySelector('[data-merch-stage]');
-        stage.innerHTML = (cfg.type === 'tumbler' ? tumbler : cfg.type === 'long-sleeve' ? longSleeve : tee)(st.view, hex) + (p.view === st.view ? this._logoMarkup(l, p) : '');
+        stage.innerHTML = (cfg.type === 'tumbler' ? tumbler : cfg.type === 'long-sleeve' ? longSleeve : cfg.type === 'vest' ? vest : tee)(st.view, hex) + (p.view === st.view ? this._logoMarkup(l, p) : '');
         var viewLabel = this.querySelector('[data-merch-view-label]');
         if (viewLabel) viewLabel.textContent = st.view === 'front' ? 'Front' : 'Back';
         this.querySelectorAll('[data-merch-view]').forEach(function(b) {
