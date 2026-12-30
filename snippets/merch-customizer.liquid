@@ -9,8 +9,9 @@
   - color_label_list: option names that mean "colour" (from product-form)
   - merch_type: "shirt" (default), "long-sleeve" or "tumbler"
 
-  Long sleeves: same logos, placements and rules as shirts, on a long-sleeve drawing. Sleeve
-  logos sit on the upper arm, across the sleeve.
+  Long sleeves: same logos and placements as shirts, on a long-sleeve drawing. Sleeve logos sit
+  on the upper arm, across the sleeve. Every logo is offered unless the garment is dark (navy
+  lettering hidden) or white (white lettering hidden).
 
   Tumblers: Target Hospitality icon only (blue or white), always on the front, so the placement
   and front/back controls are not shown. White is hidden on light tumblers, as on shirts.
@@ -263,8 +264,8 @@
       });
     };
 
-    // Relative luminance of a #hex colour; garments under 0.35 count as dark.
-    function isDark(hex) {
+    // Relative luminance of a #hex colour; garments under the limit (default 0.35) count as dark.
+    function isDark(hex, limit) {
       var m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(String(hex || '').trim());
       if (!m) return false;
       var h = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1];
@@ -272,10 +273,19 @@
         var v = parseInt(h.substr(i, 2), 16) / 255;
         return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
       });
-      return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) < 0.35;
+      return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) < (limit || 0.35);
     }
 
     // Drawn tee (front/back) in the garment colour.
+    // White garments: named white ("White", "Off White", "White/ Royal") or a near-white neutral shade.
+    function isWhite(name, hex) {
+      if (/^[^\/&+]*\bwhite\b/i.test(name)) return true;
+      var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || '').trim());
+      if (!m) return false;
+      var c = [1, 2, 3].map(function(i) { return parseInt(m[i], 16); });
+      return Math.min.apply(null, c) >= 210 && (c[0] + c[1] + c[2]) / 3 >= 225;
+    }
+
     // Tumbler and long-sleeve colours with plain names that aren't in the theme's colour swatch setting.
     var BASIC_COLORS = {
       'black': '#1b1b1d', 'white': '#ffffff', 'silver': '#c0c0c0', 'grey': '#808080', 'gray': '#808080',
@@ -389,6 +399,8 @@
       // Can this logo go on the current garment? Unknown colour: every logo is offered.
       _fits(l) {
         if (!l || l.ink === 'any' || !this._hasColor()) return true;
+        // Long sleeves: medium colours (0.2 and up) take every logo, so only truly dark ones count.
+        if (this.config.type === 'long-sleeve' && !isDark(this._colorHex(), 0.2) && !isWhite(this._colorName(), this._colorHex())) return true;
         return l.ink === (this._isDark() ? 'light' : 'dark');
       }
       _hasColor() { return !!this._knownHex(); }
