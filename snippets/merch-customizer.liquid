@@ -362,9 +362,10 @@
         this.state.logo = linked ? (this._fits(linked) ? linked : this._swapFor(linked)).id : this._defaultLogo().id;
 
         this.addEventListener('click', this._onClick.bind(this));
-        // Theme event when the variant (colour/size) changes.
+        // Theme event when the variant (colour/size) changes. Match on the form that sent it, not
+        // event.detail.formId: the form has an input named "id", so the theme's form.id is that input.
         document.addEventListener('variant:changed', (event) => {
-          if (!event.detail || event.detail.formId !== this.dataset.formId || !event.detail.variant) return;
+          if (!event.detail || !event.detail.variant || event.target !== document.getElementById(this.dataset.formId)) return;
           this.variant = event.detail.variant;
           var current = this._logo(this.state.logo);
           if (!this._fits(current)) {
