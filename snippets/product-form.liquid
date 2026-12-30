@@ -19,7 +19,7 @@
 {%- endfor -%}
 
 {%- comment -%}
-  Merch products (tag "merch-shirt" or "merch-tumbler"): the logo customizer
+  Merch products (tag "merch-shirt", "merch-long-sleeve" or "merch-tumbler"): the logo customizer
   (snippets/merch-customizer.liquid) replaces bulk order and quick buy, which would add the
   product without a logo.
 {%- endcomment -%}
@@ -27,7 +27,7 @@
 {%- assign merch_type = '' -%}
 {%- for tag in product.tags -%}
   {%- assign tag_lower = tag | downcase | strip -%}
-  {%- if tag_lower == 'merch-shirt' or tag_lower == 'merch-tumbler' -%}
+  {%- if tag_lower == 'merch-shirt' or tag_lower == 'merch-long-sleeve' or tag_lower == 'merch-tumbler' -%}
     {%- assign is_merch_product = true -%}
     {%- assign merch_type = tag_lower | remove: 'merch-' -%}
     {%- break -%}

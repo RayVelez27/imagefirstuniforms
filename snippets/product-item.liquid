@@ -9,13 +9,13 @@
 {%- endif -%}
 
 {%- comment -%}
-  Merch products (tag "merch-shirt" or "merch-tumbler") need a logo, chosen on the product page: no quick
+  Merch products (tag "merch-shirt", "merch-long-sleeve" or "merch-tumbler") need a logo, chosen on the product page: no quick
   add, no quick view add button, and no direct add from the bulk-order collection grid.
 {%- endcomment -%}
 {%- assign item_is_merch_product = false -%}
 {%- for tag in product.tags -%}
   {%- assign item_tag = tag | downcase | strip -%}
-  {%- if item_tag == 'merch-shirt' or item_tag == 'merch-tumbler' -%}{%- assign item_is_merch_product = true -%}{%- break -%}{%- endif -%}
+  {%- if item_tag == 'merch-shirt' or item_tag == 'merch-long-sleeve' or item_tag == 'merch-tumbler' -%}{%- assign item_is_merch_product = true -%}{%- break -%}{%- endif -%}
 {%- endfor -%}
 {%- assign item_bulk_order_mode = bulk_order_mode -%}
 {%- if item_is_merch_product -%}{%- assign item_bulk_order_mode = false -%}{%- endif -%}
